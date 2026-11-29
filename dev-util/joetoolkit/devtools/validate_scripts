@@ -40,6 +40,10 @@ except SyntaxError as e:   #.........................# catch target syntax error
 j_msg "-${notice}" -p -n "looking for shellcheck ..."
 if command -v shellcheck &>/dev/null; then result=0; SHELLCHECK=$TRUE; else result=1; SHELLCHECK=$FALSE; fi
 handle_result "$result" "found" "not found" "$notice"
+j_msg "-${notice}" -p -n "looking for pylint ..."
+if command -v pylint &>/dev/null; then result=0; PYLINT=$TRUE; else result=1; PYLINT=$FALSE; fi
+handle_result "$result" "found" "not found" "$notice"
+
 
 # initialize other pseudo-booleans to defaults
 COMPACT=$FALSE   #.....# set if flags dictate, to display without per-file headings
@@ -72,7 +76,7 @@ logFile="/var/log/${PN}.log"
 varlist="PN BUILD verbosity loglevel bool.DEBUG bool.QUIET bool.LOGGING
     bool.UNICODE_CAPABLE bool.UNICODE_DISABLE bool.CONTEXT_ENABLED
     rlv.logFile rlv.target rlv.context_explicit
-    bool.TIMERS bool.SHELLCHECK bool.COMPACT bool.FAILURES_ONLY bool.LINT
+    bool.TIMERS bool.SHELLCHECK bool.PYLINT bool.COMPACT bool.FAILURES_ONLY bool.LINT
 "
 
 #-----[ functions ]-------------------------------------------------------------------
@@ -88,7 +92,7 @@ usage() {
     j_msg "-${notice}" -mp "$msg"
     msg="    ${BMon}-s|--syntax${Boff} ${Con}....: ${BCon}use language-native syntax checker w e.g. bash -n(default)${Boff}"
     j_msg "-${notice}" -mp "$msg"
-    msg="    ${BMon}-l|--lint${Boff} ${Con}......: ${BCon}(for shell) use shellcheck instead${Boff}"
+    msg="    ${BMon}-l|--lint${Boff} ${Con}......: ${BCon}use shellcheck/pylint (for shell/python) instead${Boff}"
     j_msg "-${notice}" -mp "$msg"
     msg="    ${BMon}-t|--timers${Boff} ${Con}....: ${BCon}toggle overall & per-file timers (default: on)${Boff}"
     j_msg "-${notice}" -mp "$msg"
@@ -297,10 +301,16 @@ choose_checker() {
                 arguments=( -n )
             fi
             ;;
-        # for python, use -c w cmd_str assembled above (top of script)
+        # for python, use pylint or fall back to -c w cmd_str assembled above (top of script)
         python3)
-            executable=$(command -v "$base_executable")
-            arguments=( -c "$cmd_str" )
+            if [ "$LINT" ]; then
+                executable="$(command -v pylint)"
+                arguments=( --score=n --max-line-length=130 ) # omit score banner and allow longer lines (PEP 8 std is 79/72)
+            else
+                # fall back to -c w cmd_str assembled above (top of script)
+                executable=$(command -v "$base_executable")
+                arguments=( -c "$cmd_str" )
+            fi
             ;;
         # for perl, ignore other args that may have been on the shebang_line, and use perl -c to check syntax
         perl)
@@ -374,11 +384,18 @@ sanity_check() {
     j_msg "-${debug}" -p "in ${FUNCNAME[0]}"
     # generalize for more than one thing to check - return nonzero if any fail, and caller should then die
     local FLAGGED=$FALSE
-    if [ "$LINT" ] && [ ! "$SHELLCHECK" ] ; then
-        j_msg "-${err}" "lint requested but shellcheck is not available"
+    # strict fail if NO linter - passing warn about each missing
+    if [ "$LINT" ] && [ ! "$SHELLCHECK" ] && [ ! "$PYLINT" ] ; then
+        j_msg "-${err}" "lint requested but no linter (shellcheck/pylint) is available"
         FLAGGED=$TRUE
     fi
-    # placeholder for other checks
+    if [ "$LINT" ] && [ ! "$SHELLCHECK" ] ; then
+        j_msg "-${warn}" "lint requested but shellcheck is not available"
+    fi
+    if [ "$LINT" ] && [ ! "$PYLINT" ] ; then
+        j_msg "-${warn}" "lint requested but pylint is not available"
+    fi
+    # CONTEXT_ENABLED (-C flag) indicates shellcheck should use filtered stub vs source files
     if [ "$CONTEXT_ENABLED" ] && [ ! "$LINT" ]; then
         j_msg "-${err}" -p '-C/--context requires -l/--lint (last -s/-l option wins)'
         FLAGGED=$TRUE
