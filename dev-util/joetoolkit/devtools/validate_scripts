@@ -305,7 +305,7 @@ choose_checker() {
         python3)
             if [ "$LINT" ]; then
                 executable="$(command -v pylint)"
-                arguments=( --score=n --max-line-length=130 ) # omit score banner and allow longer lines (PEP 8 std is 79/72)
+#                arguments=( --score=n --max-line-length=130 ) # omit score banner and allow longer lines (PEP 8 std is 79/72)
             else
                 # fall back to -c w cmd_str assembled above (top of script)
                 executable=$(command -v "$base_executable")
