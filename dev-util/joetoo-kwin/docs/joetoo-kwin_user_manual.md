@@ -2,14 +2,14 @@
 
 <!-- Copyright 2026 Joseph Brendler; SPDX-License-Identifier: GPL-3.0-or-later -->
 
-This manual describes the current Version 1 source candidate, including Step 1.7
-recovery and snapshot refinements. It is not permission to install, restart a
+This manual describes the accepted Version 1 source behavior through Step 1.9
+R6 runtime integration. Production packaging and installed-package QA remain separate. It is not permission to install, restart a
 service or close a working session. Examples are operator instructions; native
 examples were not executed to write this manual. Replace `.example` endpoints
 with destinations you are authorized to contact. Never put passwords in recipes.
 
 [Configuration reference](configuration-reference.md) · [Architecture](../ARCHITECTURE.md)
-· [Step 1.7 results](../archive/task_step1.7/README.md) · [Broker source](../libexec/joetoo-kwind)
+· [Step 1.7 results](https://github.com/JosephBrendler/joetoo-ai/blob/fd6b0e093870452f9c2f98bd7835e8b7c0b42131/workspace/projects/joetoo-kwin/archive/task_step1.7/README.md) · [Broker source](../libexec/joetoo-kwind)
 
 ## Part A — Concepts, installation and ordinary CLI use
 
@@ -47,15 +47,34 @@ TigerVNC or SDL FreeRDP integration. Private recovery/close operations require
 D-Bus ProcessFD support. Configuration must provide screen dimensions; the CLI
 does not autodetect monitor layout or decoration offsets.
 
-Official Gentoo packaging is separate work. The checked-in
-[development installer](../tools/joetoo-kwind-install-poc) has `--install`,
-`--update`, `--check` and `--preview-legacy-backups`; these are development
-integration tools, not permission to overwrite a live deployment. Install/update
-changes user-owned files and OpenRC configuration but does not start the service.
-Check validates its explicit inventory, not every possible host prerequisite.
-Use the reviewed deployment setup for the CLI and its colocated planner/helpers;
-copying just the Bash executable is insufficient. No package should populate
-users' HOME profiles automatically.
+For production, use the package's installed CLI, private helper directory and
+system-wide resident. The [development installer](https://github.com/JosephBrendler/joetoo-ai/blob/fd6b0e093870452f9c2f98bd7835e8b7c0b42131/workspace/projects/joetoo-kwin/tools/joetoo-kwind-install-poc)
+is available in the separate development checkout, not the source release or
+installed package. Its `--install`, `--update`, `--check` and
+`--preview-legacy-backups` modes manage user-owned POC files only. Neither
+Portage nor a production service may populate users' HOME launch configs.
+
+#### OpenRC user environment setup
+
+As the ordinary graphical user, inspect `${XDG_CONFIG_HOME:-$HOME/.config}/rc/rc.conf`.
+Create its parent directory and file if absent; do not edit `/etc/rc.conf`
+for this account-specific setup. Preserve all existing allowlist names and
+other settings. With no existing `rc_env_allow`, the literal assignment is:
+
+```bash
+rc_env_allow="DBUS_SESSION_BUS_ADDRESS JOETOO_KWIND_EXEC DISPLAY XAUTHORITY"
+# End of commands
+
+```
+
+If an assignment already exists, add only missing names to the same quoted
+list, without dropping other services' entries or writing duplicate assignments.
+This is configuration data for OpenRC, not a shell command to evaluate or a
+place to save the values of session variables. Do not replace it with a shell
+`case` block or persist credentials. `XAUTHORITY` may legitimately be unset.
+Start the user service explicitly from the graphical account's session with
+`rc-service -U joetoo-kwind start` after completing the setup. The service can
+also use the existing `$XDG_RUNTIME_DIR/bus` socket if no address is inherited.
 
 The native effect must match the running KWin/kwin-x11 SDK/ABI and be explicitly
 loaded through supported KWin mechanisms. Follow the
@@ -72,6 +91,16 @@ joetoo-kwin -h
 
 ```
 
+Both `rc-service -U joetoo-kwind status` and `joetoo-kwin -s` report current
+KWin build provenance separately from service/registry state. A valid comparison
+shows the SDK package used to build, the exact installed Gentoo CPV and the
+running compositor version. MATCH is not proof of the loaded binary or ABI.
+Revision drift warns; incompatible/stale or unavailable production provenance
+reports ERROR. Missing development records report UNVERIFIED; native loader
+checks still apply. Status retains the service or registry query exit code,
+not the checker exit code. Startup and graphical mutation guards still enforce
+incompatibility. No configuration plan is sourced for the CLI status report.
+
 Daemon `conf.d` configures service execution/resident/environment. It is separate
 from application defaults and is not sourced into the CLI planner.
 
@@ -85,22 +114,31 @@ compatibility help form; use `-h` with ordinary short-option parsing.
 | --- | --- |
 | `-c [-f FILE]` | Source/validate configuration and print the dry-run plan; no broker launch or network/client execution. Trusted Bash itself can have side effects. |
 | `-o [-f FILE]` | Preflight the whole configured plan, confirm, then serially launch, register, place and finalize each desktop cohort. |
-| `-L DESKTOP PROGRAM MODE TARGET [over]` | One new managed window; omitted layer is `over`; explicit `over` works. `panel` and `under` are rejected. TARGET must still be supplied, including `""` for Dolphin home. There is no SLOT or geometry operand. |
-| `-l` | Read-only fixed-column managed inventory, including retained missing/uncertain records and full UUIDs. No executable plan is sourced. |
-| `-d MANAGED_ID` | Confirm graceful close of one positively verified window; retain its record, placement history and original reservation. Takes a managed ID, not raw UUID. |
+| `-L DESKTOP PROGRAM MODE TARGET [over|under]` | One new managed window; omitted layer is `over`; explicit `over` and one-shot `under` work. `panel` remains unsupported. TARGET must still be supplied, including `""` for Dolphin home. There is no SLOT or geometry operand. |
+| `-l` | Read-only fixed-column managed inventory, including retained missing/uncertain records and full UUIDs. At info verbosity an indented original recipe follows each record. No executable plan is sourced. |
+| `-s` | Read-only `RegistryStatus` snapshot: counts, synchronization, Busy/uncertainty and capabilities; separate native build-info report. No remote-session health claim or plan sourcing. |
+| `-i MANAGED_ID` | Read-only `GetManaged` detail for exactly one canonical managed ID, including its original recipe or unavailable indication regardless of verbosity. Last-known observation is not current authenticated-window proof. UNKNOWN is distinct from broker unavailability. |
+| `-d MANAGED_ID` | Confirm graceful close or verified absence of one managed window; retire its registration and reservation after verification, retain unresolved failures. Takes a managed ID, not raw UUID. |
 | `-x` | Confirm a fixed registered-set progressive sweep: retire positively absent records and verified graceful closes; retain failed/unresolved entries. This closes applications and releases verified reservations. |
-| `-S [-f FILE]` | Save the complete eligible managed arrangement as a new private timestamped snapshot. Current config controls history depth; FILE does not select windows. No partial selection. |
+| `-S [HISTORY_DEPTH]` | Save the complete eligible managed arrangement as a new private timestamped snapshot. Optional depth 1..1000 overrides configured retention; `-f` is not supported. No partial selection. |
 | `-r` | Validate latest last-good snapshot, preflight, confirm and launch **new instances**. No historical selector or `-f` operand is supported for `-r`. |
 | `-m ...` | Move the active window using the forms below. This does not enroll it or make it eligible for managed closure. |
-| `-f FILE` | Select one per-run config for `-c`, `-o`, `-L`, `-d`, `-x`, `-S` or an `l/r` layout move. Does not change selected profile. Unsupported combinations fail. |
+| `-f FILE` | Select one per-run config for `-c`, `-o`, `-L`, `-d`, `-x` or an `l/r` layout move. Does not change selected profile. Unsupported combinations fail. |
 | `-v`, `-q` | Increase/decrease verbosity; may repeat/cluster (`-vc`, `-vv`). Existing joetoo header clamps apply. |
 | `-h`, standalone `--help` | Print usage without a launch. |
 | `move D X Y W H` | Compatibility spelling for the five-operand move; the current implementation routes it through the same move parser. |
-| `test-launch CLASS D X Y W H -- PROGRAM [ARG ...]` | Development-only launch/placement probe. Not the production recipe interface; it does not establish an ordinary managed registration. It starts a process. |
-| `test-multi-launch` | Development-only four-local-Konsole managed test. It opens windows; do not treat it as an innocuous status command. No operands. |
 
-`-s` and `-i` are recognized but **not integrated** and return failure. `-a`,
-`-D` and other unimplemented options are not supported. There is no automatic
+`-s`, `-i` and `-l` use read-only broker APIs and the installed Python
+read-only helper; none starts a broker or sources
+an executable plan. `-i` always includes program, mode, target and layer from
+retained restore intent when display-safe, plus an original explicit frame if
+recorded. `-l` retains its compact table below info severity; `-v -l` from
+normal notice verbosity adds `    Recipe: 4|konsole|local|btop|panel`-style
+lines. Missing or unusable metadata is shown as unavailable, not guessed.
+These recipes are launch intent, not current geometry, remote health or
+snapshot eligibility; do not publish private endpoints or paths.
+The former `test-launch` and `test-multi-launch` development CLI operations
+are retired. `-a`, `-D` and other unimplemented options are not supported. There is no automatic
 save before closing, durable arbitrary geometry recovery, continuous layout
 repair or concurrent remote launch queue.
 
@@ -166,7 +204,12 @@ separate from explicit layers and logical slots. `-L over` uses the graphical
 region and raises only its new exact window once, without reflowing, recascading
 or changing existing windows. A single `over` is not a fifth panel. Launching a group does not automatically
 switch the current desktop; preferred focus is considered only when the target
-desktop is displayed.
+desktop is displayed. Under the serialized Version 1 workflow, the
+preferred window may receive temporary verified focus during initial
+layout, but an eligible original launch Konsole is restored to keyboard
+focus after the command finishes. This is intentional even for an `-o`
+`panel`/`over` group. Blocking viewer authentication occurs on the
+launching desktop, not by navigating among target desktops.
 
 Logical slots reserve identity, not screen rectangles. `-o` derives per-desktop
 slots in recipe order; `-L` asks the registry for a safe unused slot, including
@@ -181,7 +224,14 @@ Known-clean owned pending failures may allow serial continuation with an overall
 incomplete/nonzero outcome. Busy, source/owner loss or uncertain cleanup stops
 unsafe continuation.
 
-### Configuration and profiles
+### Configuration and config selection
+
+The built-in panel and graphical regions are defined in `plan_defaults()`;
+their current percentages are tabulated in the configuration reference.
+On a configured 1920x1080 display, the current graphical under/over base frame
+is `(19,10) 1881x1015`; panel entries use a separate 2x2 allocator. These
+percentages do not automatically deduct the KDE work area or taskbar. Verify
+visual fit and use a trusted configuration override when appropriate.
 
 Precedence is built-ins, optional `/etc/joetoo-kwin/defaults.conf`, optional
 `${XDG_CONFIG_HOME:-$HOME/.config}/joetoo-kwin/defaults.conf`, selected per-run plan,
@@ -197,35 +247,43 @@ location is `/usr/share/joetoo-kwin/joetoo-kwin-per-run-template.conf` when inst
 by reviewed packaging; the source checkout carries that file at its root.
 No geometry autodetection is implied by the example screen dimensions.
 
-An installed optional `eselect joetoo-kwin` module uses the user's
-`joetoo-kwin/profiles/` directory and default-plan symlink. Switching needs no
-root and never sources a profile. Choose an unused filename and edit it first:
+The optional `eselect joetoo-kwin` module selects a user-owned config under
+`${XDG_CONFIG_HOME:-$HOME/.config}/joetoo-kwin/configs/`, linking the chosen
+file at `joetoo-kwin/joetoo-kwin.conf`. It never searches or manages `/etc`.
+For example, `joetoo-kwin.conf -> configs/joetoo-kwin.conf` is the default
+loaded by `joetoo-kwin -o` unless `-f FILE` selects another plan.
+
+As the ordinary non-root user, create and inspect a config before selecting it:
 
 ```bash
 cfg_base=${XDG_CONFIG_HOME:-$HOME/.config}
 [[ $cfg_base == /* ]] || cfg_base=$HOME/.config
 cfg=$cfg_base/joetoo-kwin
-mkdir -p -- "$cfg/profiles"
-cp -n -- /usr/share/joetoo-kwin/joetoo-kwin-per-run-template.conf "$cfg/profiles/work.conf"
-chmod 600 -- "$cfg/profiles/work.conf"
-# Edit work.conf for this host, then inspect without launching:
-joetoo-kwin -c -f "$cfg/profiles/work.conf"
+install -d -m 0700 -- "$cfg/configs"
+cp -n -- /usr/share/joetoo-kwin/joetoo-kwin-per-run-template.conf "$cfg/configs/joetoo-kwin.conf"
+chmod 600 -- "$cfg/configs/joetoo-kwin.conf"
+# Review/edit the file, then validate without launching:
+joetoo-kwin -c -f "$cfg/configs/joetoo-kwin.conf"
 eselect joetoo-kwin list
-eselect joetoo-kwin set work.conf
+eselect joetoo-kwin set joetoo-kwin.conf
 eselect joetoo-kwin show
+joetoo-kwin -c
 # End of commands
 
 ```
 
-The list marks the selected valid profile with `*`; numeric selection also works.
-A preexisting regular default configuration is not a named selection and is not
-silently overwritten by `set`. Do not bypass ownership/containment/symlink checks.
-Explicit `-f` does not change profile selection. A relative XDG value is ignored
-by the application; set an absolute value before using the example shell `cfg`.
+`list` shows valid files under `configs/`, marking the selected config with
+`*`; `set` accepts a filename or listed number. `set` refuses to overwrite an
+existing regular default config; preserve and migrate it deliberately first.
+A symlink into the former `profiles/` directory also requires manual migration.
+Neither the selector nor package installation creates user configs automatically.
+Explicit `-f` does not change the selected symlink. A relative XDG value falls
+back to `$HOME/.config` when resolved by the application.
 
 ### Close, recover and restore: different operations
 
-`-d` asks an application to close normally and retains the registration/slot.
+`-d` asks an application to close normally or verifies its existing absence;
+only a verified removal retires the registration and releases its slot.
 Unsaved-work dialogs and refusal are respected; there is no automatic force kill.
 `-x` confirms a fixed snapshot of registrations: already-missing records require
 fresh authenticated absence, present records require exact graceful close and
@@ -271,18 +329,29 @@ External/traversing/dangling targets or symlink chains are refused.
 
 `snapshot_history_depth=10` is current CLI configuration, validated 1..1000.
 A successful save prunes only recognized older history files, never the active
-target. It does not prune after a failed save. `-S -f FILE` can choose operational
-retention configuration, but still saves the complete broker arrangement using
-its original per-launch settings, not recipes from FILE. History management does
-not confer window authority. A busy concurrent save is refused without waiting.
+target. It does not prune after a failed save. `-S 3` overrides the current
+configured retention for this invocation only; `-S` uses the normal defaults and
+selected plan layers. `-S 1` retains only the newest snapshot. `-f` with `-S`
+is rejected. The complete broker arrangement is saved using original per-launch
+settings regardless of current recipe lists. History management does not confer
+window authority. A busy concurrent save is refused without waiting.
 
 A valid older regular `last-session.conf` is preserved in timestamped history
 before migration to the symlink. The configured retention limit then applies;
 **depth 1 deliberately keeps only the newest save**, including during migration.
 The CLI reports migration. Invalid regular files are not silently discarded.
 Protocol-1 snapshots remain readable; new protocol-2 canonical data stores common
-settings once at plan level, with separate window recipes and original individual
-policy. Incompatible launch policies are refused, not merged.
+settings once at plan level, with separate original window recipes and optional
+original explicit frame overrides. Per-launch settings remain in the private
+same-session records; the durable snapshot does not duplicate them per recipe. The sole reconciliation exception is `desktop_limit`: each recipe
+must satisfy its own recorded ceiling, and the snapshot uses the largest valid
+recorded ceiling. All other effective settings must agree. The ceiling is an
+operator-defined validation limit, not the compositor's capacity or a desktop
+creation request; restore provisions only the highest desktop required by the
+recipes. Manual geometry is not saved. A refused broker export reports a
+sanitized reason when available (otherwise a generic refusal) and never
+publishes or prunes history. A failed save returns nonzero; invalid CLI
+arguments return status 2.
 
 Last-good is `${XDG_STATE_HOME:-$HOME/.local/state}/joetoo-kwin/last-session.conf`
 (absolute XDG state root, otherwise HOME fallback). Inspect your own private data;
@@ -317,6 +386,26 @@ conservative export ineligible. `-r` validates a generated temporary copy and
 rejects arbitrary added Bash. It then performs normal preflight, confirmation,
 new identities, placement and initial layout. Current reservations still block it.
 `-d` and `-x` never erase or advance last-good snapshots.
+
+### Control-window activation at invocation completion
+
+Before executing a mission, the CLI asks the resident to capture KWin's
+currently active window UUID. This is the defined control window, not proof
+that the invoking process owns it. After ordinary successful or unsuccessful
+completion, it asks KWin to reactivate that same window once, if still live,
+not minimized, on the displayed desktop (or all desktops), and not already
+active. Normal KWin activation may raise the control window; this is deliberate
+and follows the mission's verified placement/stacking. No desktop switch,
+geometry change or permanent keep-above rule is requested.
+
+This shared behavior applies to diagnostics as well as launches and closures;
+diagnostic data queries remain non-mutating, but CLI completion can restore
+activation. A closed controller cannot be restored. Capture/restore unavailability
+never changes the mission return code; existing signal-exit/cleanup paths remain
+unchanged. Focus reports `requested`, not proof of keyboard-input delivery.
+There is no input monitoring, later-user-activity veto, xdotool dependency or
+restoration retry. An info-verbosity message reports completion when a context
+was captured.
 
 ## Part B — Standalone KWinBridge D-Bus reference
 
@@ -366,7 +455,11 @@ The UUID above is illustrative, not a request to operate on that window.
 `ListManaged` returns `{count,windows}` summaries with ID, UUID, original
 request/run, presence, placement, connection and intended desktop/slot.
 `GetManaged` returns `{state:"FOUND",window:{...}}` plus last-known observation.
-Older identity-only records omit unknown optional observation fields.
+Both managed query replies may include `launch_recipe` (desktop, slot, program,
+mode, target, layer and optional original explicit frame); absent or unsafe
+restore metadata omits that field. Effective settings and raw launch/private
+connection metadata are not returned. Older identity-only records omit unknown
+optional observation fields.
 `ListObserved` returns observed windows, bounded events/changes and sync metadata;
 these are not additional managed windows. `RegistryStatus` reports source/revision,
 counts, capabilities, Busy/cleanup/placement state and recovery status.
@@ -393,7 +486,7 @@ close, recovery and snapshot paths have their additional explicit checks below.
 No method table is advice to forge inventory, callbacks or UUID claims. Source
 contracts remain authoritative: [broker](../libexec/joetoo-kwind),
 [resident](../joetoo-kwin-resident.js),
-[SDL interface](../archive/task_step1.5/step1.5c5d-sdl-interface-contract.md),
+[SDL interface](https://github.com/JosephBrendler/joetoo-ai/blob/fd6b0e093870452f9c2f98bd7835e8b7c0b42131/workspace/projects/joetoo-kwin/archive/task_step1.5/step1.5c5d-sdl-interface-contract.md),
 [native close protocol](../native/managed-close/README.md).
 
 ### Complete exposed `org.joetoo.KWinBridge` method reference
@@ -403,47 +496,62 @@ transaction payloads are further described immediately after the table.
 
 | Method | Input → output signature | Kind | Inputs and results | Authentication/state; standalone use |
 | --- | --- | --- | --- | --- |
-| `PrepareManagedClose` | `s` → `s` | F | JSON protocol 1: scope one/all, managed_id (empty for all), settings; optional terminal hints. Returns fixed preview/targets/exclusions/request ID. | Same-user ProcessFD caller, synchronized source, native KWin owner/UUID proof, no competing work. Preview only; use CLI. [source](../libexec/joetoo-kwind#L175) |
-| `CommitManagedClose` | `s` → `s` | F | Preview request_id. Returns accepted/terminal redacted close JSON. | Original live prepared caller unique name only, unexpired source/claim. Separate qdbus processes are not equivalent; use CLI confirmation. [source](../libexec/joetoo-kwind#L185) |
-| `ManagedCloseStatus` | `s` → `s` | Q | Retained close request_id → per-target actions/states/retired flags, retention booleans and overall state; unknown/evicted is explicit. | Safe later-console query. No close authority; broker-lifetime bounded history. [source](../libexec/joetoo-kwind#L190) |
-| `BeginSdlRegistration` | `s` → `s` | F | JSON protocol 1: desktop,slot,bounds; optional profile,intent. Returns request_id, marker/profile/bounds and registration status. | Original persistent owner is authenticated with ProcessFD/UID; arm before direct child. Caller/child/source/backend evidence mandatory; use worker. [source](../libexec/joetoo-kwind#L258) |
-| `BindSdlRegistration` | `sih` → `s` | F | request_id,pid,log_fd: original owned child and private evidence FD → registration JSON. | Same original authenticated owner; direct-child/start/executable/environment/log-FD checks. Cannot replace with a pathname or PID-only call. [source](../libexec/joetoo-kwind#L403) |
-| `PollSdlRegistration` | `s` → `s` | F | request_id → pending/registered/failed/timeout/cancelled registration JSON, exact UUID only when proved. | Same original owner. Query can finalize registration; new standalone qdbus sender is not authorized. [source](../libexec/joetoo-kwind#L446) |
-| `CancelSdlRegistration` | `s` → `s` | F | request_id → terminal registration/cancellation JSON. | Same original owner; bounded pending cleanup. Not a general viewer-close operation. [source](../libexec/joetoo-kwind#L452) |
-| `SubmitSdlPlacement` | `s` → `s` | F | Confirmed JSON for managed_id/action/source/revision/intended destination/frame and timeout → request/result JSON. | Authenticated operator; original registered owner/child/exact UUID/source/reservation and exclusive placement checks. Use CLI/placement tool, not raw UUID. [source](../libexec/joetoo-kwind#L1008) |
-| `TakeSdlPlacement` | `s` → `s` | R | Resident source → owned exact-UUID placement claim JSON or empty. | Pinned authenticated KWin sender, matching source and pending transaction. Not standalone. [source](../libexec/joetoo-kwind#L1201) |
-| `PollSdlPlacement` | `s` → `s` | F | request_id → pending or terminal placement JSON with registration and remote_session=unverified. | Original placement operator authorization; not a general read-only cross-caller status API. [source](../libexec/joetoo-kwind#L1232) |
-| `CancelSdlPlacement` | `s` → `s` | F | request_id → failed/cancelled placement result. | Authorized placement owner only. Does not close or retire the registered viewer. [source](../libexec/joetoo-kwind#L1241) |
-| `Submit` | `iiiii` → `s` | F | desktop,x,y,width,height → placement request ID. | Legacy active-window move arm; exclusive state/geometry/source/recovery gates. No general caller ProcessFD pin. Use -m. [source](../libexec/joetoo-kwind#L1317) |
-| `SubmitMove` | `iiiiibbb` → `s` | F | desktop,x,y,width,height,preserve_desktop,preserve_position,preserve_size → request ID. | Optional active-window move; CLI supplies preserved-field flags and invokes matching shortcut. Not managed ownership or close authority. [source](../libexec/joetoo-kwind#L1322) |
-| `TakeMove` | `ss` → `s` | R | source,window_uuid → optional move claim JSON or empty. | Pending compatible request/source and shortcut-captured exact window; legacy claim validation, not a standalone UUID move API. [source](../libexec/joetoo-kwind#L1347) |
-| `Take` | `∅` → `s` | R | No arguments → generic pending move claim JSON or empty. | Resident/shortcut protocol, single pending request; not an observational query and not an operator selection interface. [source](../libexec/joetoo-kwind#L1410) |
-| `SubmitLaunch` | `siiiii` → `s` | F | app_class,desktop,x,y,width,height → legacy launch placement ID. | Legacy development class-correlated placement arm, Busy/geometry guards; does not itself create a managed registration. Use test-launch only deliberately. [source](../libexec/joetoo-kwind#L1415) |
-| `TakeLaunch` | `ss` → `s` | R | resource_class,desktop_file → compatible launch placement JSON or empty. | Resident-selected normal candidate, class/request/ownership checks; not enrollment by calling with a class. [source](../libexec/joetoo-kwind#L1420) |
-| `Complete` | `sss` → `∅` | R | request_id,result,detail; result OK/ERROR/VERIFY; VERIFY detail is exact-window JSON → no return. | Active claimed transaction; SDL requires pinned KWin sender and rejects bare OK. Legacy paths use their state/UUID/source checks. Assignment attempt is not geometry success. [source](../libexec/joetoo-kwind#L1562) |
-| `Status` | `s` → `s` | Q | placement request_id → plain UNKNOWN/PENDING/RUNNING/VERIFYING/OK/ERROR plus possible detail. | Safe query; advances common verification bookkeeping. Preserve text interpretation rather than jq-parsing blindly. [source](../libexec/joetoo-kwind#L1677) |
-| `SubmitManagedLaunch` | `siiiiii` → `s` | F | app_class,desktop,slot,x,y,width,height → JSON placement_request_id and registration_request_id. | Atomic pending slot/correlation/placement gates; original legacy API without sender pin. Arm only as part of the owned launch flow. [source](../libexec/joetoo-kwind#L1688) |
-| `SubmitManagedLaunchIntent` | `s` → `s` | F | JSON {intent,frame:[x,y,width,height]} → same two IDs as SubmitManagedLaunch. | Validated complete restore metadata plus original managed launch checks. Metadata never enrolls or selects a UUID; no additional destructive authority. [source](../libexec/joetoo-kwind#L1719) |
-| `ExportManagedSnapshot` | `∅` → `s` | Q | No arguments → generated canonical Bash snapshot text; does not publish a file. | Same-user ProcessFD operator, complete live placed metadata, authenticated/native identity and stable source. Safe own-terminal inspection when eligible; treat returned targets as private. [source](../libexec/joetoo-kwind#L1740) |
-| `SetManagedLaunchPid` | `si` → `∅` | F | registration request_id,pid → no return. | Existing active owned correlation intent and positive launched PID; legacy API is not ProcessFD-pinned. Cannot enroll a preexisting arbitrary window. [source](../libexec/joetoo-kwind#L1750) |
-| `PollManagedLaunch` | `s` → `s` | F | registration request_id → pending/registered/failed/timeout/ambiguous or UNKNOWN JSON. | Existing correlation state; can finalize enrollment only from retained complete positive evidence. Not interchangeable with SDL polling. [source](../libexec/joetoo-kwind#L1760) |
-| `SubmitInitialLayout` | `s` → `s` | F | JSON entries [{registration_request_id,layer}], optional focus_timeout_ms/focus_poll_interval_ms/single_raise → layout ID. | Placed live registered cohort, one desktop, synchronized source, Busy/UUID/frame checks. No caller-supplied raw UUID list; use common launcher. [source](../libexec/joetoo-kwind#L1780) |
-| `TakeInitialLayout` | `s` → `s` | R | source → frozen initial-layout claim JSON or empty. | Current pending cohort/source. Resident only; source is an ordering gate, not a transferable credential. [source](../libexec/joetoo-kwind#L1853) |
-| `CompleteInitialLayout` | `ss` → `∅` | R | request_id,payload JSON → no return. | Matching running source/cohort/order, geometry/stack/focus verification data and deadline; legacy callback not ProcessFD-pinned. Never forge completion. [source](../libexec/joetoo-kwind#L1866) |
-| `InitialLayoutStatus` | `s` → `s` | Q | layout request_id → state (PENDING/RUNNING/SUCCEEDED/FAILED/UNKNOWN) and retained result JSON. | Safe status query; no new layout submission. [source](../libexec/joetoo-kwind#L1939) |
-| `SubmitManagedViewerLaunch` | `s` → `s` | F | JSON desktop,slot,x,y,width,height plus validated VNC bounds; optional intent → registration/placement IDs. | Arms viewer-role observation before spawning; resident capability, slot and serialization guards. Not equivalent to generic PID-only enrollment. [source](../libexec/joetoo-kwind#L1954) |
-| `TakeManagedViewer` | `s` → `s` | R | source → pending native-XID-to-KWin-UUID viewer claim JSON or empty. | Existing owned VNC role evidence, synchronized source and claim state; not standalone. [source](../libexec/joetoo-kwind#L2047) |
-| `CompleteManagedViewer` | `s` → `s` | R | Matching claim/result JSON including matches of native xid and uuid → registration result JSON or empty. | Exact active claim, PID/role/window/history checks; title/class alone insufficient. Use resident resolution only. [source](../libexec/joetoo-kwind#L2058) |
-| `CancelManagedViewerLaunch` | `s` → `∅` | F | registration request_id → no return. | Existing viewer transaction; fail/expire observer and pending placement. Worker must separately prove owned process/tunnel cleanup; no standalone force-close meaning. [source](../libexec/joetoo-kwind#L2109) |
-| `BeginCorrelation` | `ss` → `s` | D | expected_class,title_token → diagnostic request ID. | Prelaunch synchronized baseline and serialization guard. Creates Busy state; does not grant management or close authority. [source](../libexec/joetoo-kwind#L2119) |
-| `SetCorrelationPid` | `si` → `∅` | D | diagnostic request_id,pid → no return. | Matching pending probe; launched PID is evidence, not adoption permission. [source](../libexec/joetoo-kwind#L2264) |
-| `PollCorrelation` | `s` → `s` | D | diagnostic request_id → PENDING/MATCHED/TIMEOUT/AMBIGUOUS/UNKNOWN evidence JSON. | Diagnostic history/settle logic only. Does not register and is not an extra SDL registration delay. [source](../libexec/joetoo-kwind#L2329) |
-| `ObserveWindow` | `s` → `∅` | R | JSON event,source,revision,window → no return. | Production recovery authenticates actual KWin sender/process; sequenced lifecycle facts only. Do not send synthetic events to a live broker. [source](../libexec/joetoo-kwind#L2465) |
-| `SyncInventory` | `s` → `∅` | R | JSON source,revision,windows and supported protocol capability fields → no return. | Production authenticated KWin sender/full validated inventory; source reload allowed only inside same proved compositor. Never standalone inventory injection. [source](../libexec/joetoo-kwind#L2562) |
-| `ListObserved` | `∅` → `s` | Q | No arguments → windows/events/changes/eviction and sync source/revision JSON. | Safe observational query. Contains captions and diagnostic facts; not managed authority or exhaustive durable history. [source](../libexec/joetoo-kwind#L2651) |
-| `ListManaged` | `∅` → `s` | Q | No arguments → {count,windows:[summaries]}. | Safe read-only managed query; invalid checkpoint is an error, not false empty success. Missing reservations remain visible. [source](../libexec/joetoo-kwind#L2681) |
-| `GetManaged` | `s` → `s` | Q | Managed ID or exact UUID → {state:FOUND,window:...} or {state:UNKNOWN}. | Safe lookup, including bounded last-known observation. No wildcard, command expression or adoption; unknown fields remain omitted. [source](../libexec/joetoo-kwind#L2692) |
-| `RegistryStatus` | `∅` → `s` | Q | No arguments → registry/presence/request counts, observation/recovery state, capabilities, active transaction and cleanup flags. | Safe diagnostic state. ready does not prove every individual record present or a remote session authenticated. [source](../libexec/joetoo-kwind#L2713) |
+| `ControlFocus` | `ss` → `s` | F | action (`capture` or `restore`), handle (empty for capture) → bounded JSON outcome/opaque capture handle. | Same-user CLI; best effort. Only the initially captured exact UUID may be restored. No close or registry authority. |
+| `TakeControlFocus` | `s` → `s` | R | resident source → one claimed pending step or empty. | Authenticated KWin sender, same session/source, unexpired request. Internal only. |
+| `CompleteControlFocus` | `ss` → `b` | R | request ID, JSON `{state,window_uuid}` → accepted Boolean. | Authenticated current KWin sender and claimed request; expired/wrong/replayed callbacks refused. Internal only. |
+| `PrepareManagedClose` | `s` → `s` | F | JSON protocol 1: scope one/all, managed_id (empty for all), settings; optional terminal hints. Returns fixed preview/targets/exclusions/request ID. | Same-user ProcessFD caller, synchronized source, native KWin owner/UUID proof, no competing work. Preview only; use CLI. [source](../libexec/joetoo-kwind#L444) |
+| `CommitManagedClose` | `s` → `s` | F | Preview request_id. Returns accepted/terminal redacted close JSON. | Original live prepared caller unique name only, unexpired source/claim. Separate qdbus processes are not equivalent; use CLI confirmation. [source](../libexec/joetoo-kwind#L454) |
+| `ManagedCloseStatus` | `s` → `s` | Q | Retained close request_id → per-target actions/states/retired flags, retention booleans and overall state; unknown/evicted is explicit. | Safe later-console query. No close authority; broker-lifetime bounded history. [source](../libexec/joetoo-kwind#L459) |
+| `BeginSdlRegistration` | `s` → `s` | F | JSON protocol 1: desktop,slot,bounds; optional profile,intent. Returns request_id, marker/profile/bounds and registration status. | Original persistent owner is authenticated with ProcessFD/UID; arm before direct child. Caller/child/source/backend evidence mandatory; use worker. [source](../libexec/joetoo-kwind#L560) |
+| `BindSdlRegistration` | `sih` → `s` | F | request_id,pid,log_fd: original owned child and private evidence FD → registration JSON. | Same original authenticated owner; direct-child/start/executable/environment/log-FD checks. Cannot replace with a pathname or PID-only call. [source](../libexec/joetoo-kwind#L759) |
+| `PollSdlRegistration` | `s` → `s` | F | request_id → pending/registered/failed/timeout/cancelled registration JSON, exact UUID only when proved. | Same original owner. Query can finalize registration; new standalone qdbus sender is not authorized. [source](../libexec/joetoo-kwind#L828) |
+| `CancelSdlRegistration` | `s` → `s` | F | request_id → terminal registration/cancellation JSON. | Same original owner; bounded pending cleanup. Not a general viewer-close operation. [source](../libexec/joetoo-kwind#L835) |
+| `SubmitSdlPlacement` | `s` → `s` | F | Confirmed JSON for managed_id/action/source/revision/intended destination/frame and timeout → request/result JSON. | Authenticated operator; original registered owner/child/exact UUID/source/reservation and exclusive placement checks. Use CLI/placement tool, not raw UUID. [source](../libexec/joetoo-kwind#L1570) |
+| `TakeSdlPlacement` | `s` → `s` | R | Resident source → owned exact-UUID placement claim JSON or empty. | Pinned authenticated KWin sender, matching source and pending transaction. Not standalone. [source](../libexec/joetoo-kwind#L1877) |
+| `PollSdlPlacement` | `s` → `s` | F | request_id → pending or terminal placement JSON with registration and remote_session=unverified. | Original placement operator authorization; not a general read-only cross-caller status API. [source](../libexec/joetoo-kwind#L1917) |
+| `CancelSdlPlacement` | `s` → `s` | F | request_id → failed/cancelled placement result. | Authorized placement owner only. Does not close or retire the registered viewer. [source](../libexec/joetoo-kwind#L1933) |
+| `Submit` | `iiiii` → `s` | F | desktop,x,y,width,height → placement request ID. | Legacy active-window move arm; exclusive state/geometry/source/recovery gates. No general caller ProcessFD pin. Use -m. [source](../libexec/joetoo-kwind#L2022) |
+| `SubmitMove` | `iiiiibbb` → `s` | F | desktop,x,y,width,height,preserve_desktop,preserve_position,preserve_size → request ID. | Optional active-window move; CLI supplies preserved-field flags and invokes matching shortcut. Not managed ownership or close authority. [source](../libexec/joetoo-kwind#L2030) |
+| `TakeMove` | `ss` → `s` | R | source,window_uuid → optional move claim JSON or empty. | Pending compatible request/source and shortcut-captured exact window; legacy claim validation, not a standalone UUID move API. [source](../libexec/joetoo-kwind#L2057) |
+| `Take` | `∅` → `s` | R | No arguments → generic pending move claim JSON or empty. | Resident/shortcut protocol, single pending request; not an observational query and not an operator selection interface. [source](../libexec/joetoo-kwind#L2130) |
+| `SubmitLaunch` | `siiiii` → `s` | F | app_class,desktop,x,y,width,height → legacy launch placement ID. | Legacy development class-correlated placement arm, Busy/geometry guards; does not itself create a managed registration. Legacy diagnostic D-Bus API; no Version 1 CLI operation exposes it. [source](../libexec/joetoo-kwind#L2138) |
+| `TakeLaunch` | `ss` → `s` | R | resource_class,desktop_file → compatible launch placement JSON or empty. | Resident-selected normal candidate, class/request/ownership checks; not enrollment by calling with a class. [source](../libexec/joetoo-kwind#L2144) |
+| `Complete` | `sss` → `∅` | R | request_id,result,detail; result OK/ERROR/VERIFY; VERIFY detail is exact-window JSON → no return. | Active claimed transaction; SDL requires pinned KWin sender and rejects bare OK. Legacy paths use their state/UUID/source checks. Assignment attempt is not geometry success. [source](../libexec/joetoo-kwind#L2300) |
+| `Status` | `s` → `s` | Q | placement request_id → plain UNKNOWN/PENDING/RUNNING/VERIFYING/OK/ERROR plus possible detail. | Safe query; advances common verification bookkeeping. Preserve text interpretation rather than jq-parsing blindly. [source](../libexec/joetoo-kwind#L2436) |
+| `SubmitManagedLaunch` | `siiiiii` → `s` | F | app_class,desktop,slot,x,y,width,height → JSON placement_request_id and registration_request_id. | Atomic pending slot/correlation/placement gates; original legacy API without sender pin. Arm only as part of the owned launch flow. [source](../libexec/joetoo-kwind#L2450) |
+| `SubmitManagedLaunchIntent` | `s` → `s` | F | JSON {intent,frame:[x,y,width,height]} → same two IDs as SubmitManagedLaunch. | Validated complete restore metadata plus original managed launch checks. Metadata never enrolls or selects a UUID; no additional destructive authority. [source](../libexec/joetoo-kwind#L2481) |
+| `ExportManagedSnapshot` | `∅` → `s` | Q | No arguments → generated canonical Bash snapshot text; does not publish a file. | Same-user ProcessFD operator, complete live placed metadata, authenticated/native identity and stable source. Safe own-terminal inspection when eligible; treat returned targets as private. A refused export retains the SnapshotRejected error name and returns only a fixed reason category. [source](../libexec/joetoo-kwind#L2509) |
+| `SetManagedLaunchPid` | `si` → `∅` | F | registration request_id,pid → no return. | Existing active owned correlation intent and positive launched PID; legacy API is not ProcessFD-pinned. Cannot enroll a preexisting arbitrary window. [source](../libexec/joetoo-kwind#L2542) |
+| `PollManagedLaunch` | `s` → `s` | F | registration request_id → pending/registered/failed/timeout/ambiguous or UNKNOWN JSON. | Existing correlation state; can finalize enrollment only from retained complete positive evidence. Not interchangeable with SDL polling. [source](../libexec/joetoo-kwind#L2552) |
+| `SubmitInitialLayout` | `s` → `s` | F | JSON entries [{registration_request_id,layer}], optional focus_timeout_ms/focus_poll_interval_ms/single_raise → layout ID. | Placed live registered cohort, one desktop, synchronized source, Busy/UUID/frame checks. No caller-supplied raw UUID list; use common launcher. [source](../libexec/joetoo-kwind#L2580) |
+| `TakeInitialLayout` | `s` → `s` | R | source → frozen initial-layout claim JSON or empty. | Current pending cohort/source. Resident only; source is an ordering gate, not a transferable credential. [source](../libexec/joetoo-kwind#L2709) |
+| `CompleteInitialLayout` | `ss` → `∅` | R | request_id,payload JSON → no return. | Matching running source/cohort/order, geometry/stack/focus verification data and deadline; legacy callback not ProcessFD-pinned. Never forge completion. [source](../libexec/joetoo-kwind#L2733) |
+| `InitialLayoutStatus` | `s` → `s` | Q | layout request_id → state (PENDING/RUNNING/SUCCEEDED/FAILED/UNKNOWN) and retained result JSON. | Safe status query; no new layout submission. [source](../libexec/joetoo-kwind#L2925) |
+| `SubmitManagedViewerLaunch` | `s` → `s` | F | JSON desktop,slot,x,y,width,height plus validated VNC bounds; optional intent → registration/placement IDs. | Arms viewer-role observation before spawning; resident capability, slot and serialization guards. Not equivalent to generic PID-only enrollment. [source](../libexec/joetoo-kwind#L2957) |
+| `TakeManagedViewer` | `s` → `s` | R | source → pending native-XID-to-KWin-UUID viewer claim JSON or empty. | Existing owned VNC role evidence, synchronized source and claim state; not standalone. [source](../libexec/joetoo-kwind#L3102) |
+| `CompleteManagedViewer` | `s` → `s` | R | Matching claim/result JSON including matches of native xid and uuid → registration result JSON or empty. | Exact active claim, PID/role/window/history checks; title/class alone insufficient. Use resident resolution only. [source](../libexec/joetoo-kwind#L3122) |
+| `CancelManagedViewerLaunch` | `s` → `∅` | F | registration request_id → no return. | Existing viewer transaction; fail/expire observer and pending placement. Worker must separately prove owned process/tunnel cleanup; no standalone force-close meaning. [source](../libexec/joetoo-kwind#L3215) |
+| `BeginCorrelation` | `ss` → `s` | D | expected_class,title_token → diagnostic request ID. | Prelaunch synchronized baseline and serialization guard. Creates Busy state; does not grant management or close authority. [source](../libexec/joetoo-kwind#L3227) |
+| `SetCorrelationPid` | `si` → `∅` | D | diagnostic request_id,pid → no return. | Matching pending probe; launched PID is evidence, not adoption permission. [source](../libexec/joetoo-kwind#L3378) |
+| `PollCorrelation` | `s` → `s` | D | diagnostic request_id → PENDING/MATCHED/TIMEOUT/AMBIGUOUS/UNKNOWN evidence JSON. | Diagnostic history/settle logic only. Does not register and is not an extra SDL registration delay. [source](../libexec/joetoo-kwind#L3445) |
+| `ObserveWindow` | `s` → `∅` | R | JSON event,source,revision,window → no return. | Production recovery authenticates actual KWin sender/process; sequenced lifecycle facts only. Do not send synthetic events to a live broker. [source](../libexec/joetoo-kwind#L3593) |
+| `SyncInventory` | `s` → `∅` | R | JSON source,revision,windows and supported protocol capability fields → no return. | Production authenticated KWin sender/full validated inventory; source reload allowed only inside same proved compositor. Never standalone inventory injection. [source](../libexec/joetoo-kwind#L3712) |
+| `ListObserved` | `∅` → `s` | Q | No arguments → windows/events/changes/eviction and sync source/revision JSON. | Safe observational query. Contains captions and diagnostic facts; not managed authority or exhaustive durable history. [source](../libexec/joetoo-kwind#L3829) |
+| `ListManaged` | `∅` → `s` | Q | No arguments → {count,windows:[summaries]}. | Safe read-only managed query; invalid checkpoint is an error, not false empty success. Missing reservations remain visible; an optional display-safe launch_recipe projection does not establish current identity or snapshot eligibility. [source](../libexec/joetoo-kwind#L3877) |
+| `GetManaged` | `s` → `s` | Q | Managed ID or exact UUID → {state:FOUND,window:...} or {state:UNKNOWN}. | Safe lookup, including bounded last-known observation and optional display-safe launch_recipe. No wildcard, command expression or adoption; unknown fields remain omitted. [source](../libexec/joetoo-kwind#L3889) |
+| `RegistryStatus` | `∅` → `s` | Q | No arguments → registry/presence/request counts, observation/recovery state, capabilities, active transaction and cleanup flags. | Safe diagnostic state. ready does not prove every individual record present or a remote session authenticated. [source](../libexec/joetoo-kwind#L3911) |
+
+Shared control-focus coordination is not a window-management authorization:
+`ControlFocus("capture", "")` returns `{state:"captured",handle}` only after
+resident capture. `ControlFocus("restore", handle)` consumes that opaque
+one-time context, never a caller-selected UUID. Missing/unavailable contexts
+return a nonfatal skipped outcome. Separate CLI calls can use the handle;
+no original sender connection must survive the mission. Callers must belong
+to the broker's user; resident claim/completion callbacks authenticate the
+actual KWin process/session and current resident source. Each exchange uses
+the existing bounded broker D-Bus timeout. Context storage is bounded by the
+existing retained-request capacity; old abandoned contexts can be evicted.
+They are not persisted or restored after broker/resident replacement.
 
 ### Structured transaction payloads and outcomes
 
@@ -626,8 +734,10 @@ qdbus6 "$bus" "$path" "$bus.RegistryStatus" | jq .
 
 ```
 
-A missing record keeps its reservation after `-d` or titlebar closure. Its
-observation is historical. `GetManaged` may omit optional fields from an older
+A titlebar closure triggers native absence verification. Verified absence
+retires the record and releases its slot; incomplete or conflicting evidence
+retains the candidate. A missing observation alone is historical.
+`GetManaged` may omit optional fields from an older
 checkpoint; absent geometry/caption is unknown, not a zero rectangle/empty title.
 An empty healthy registry prints `No managed windows (no retained managed
 reservations).` An unavailable/malformed broker/checkpoint is not empty success.
@@ -679,7 +789,7 @@ against occupied restored slots is a new conflict, not an idempotent adoption.
 | Broker unavailable/introspection fails | Check session-bus environment and user service status; use the same graphical user. Do not start a separate D-Bus daemon or switch to root. |
 | Recovery waiting/uncertain/invalid checkpoint | Inspect RegistryStatus, source/owner and native-effect availability. Preserve the private file for review; do not delete it to manufacture free slots. A different KWin/bus session is not same-session recovery. |
 | Busy or cleanup uncertain | An active/unresolved owned transaction is not permission to submit another. Inspect retained request status; do not restart merely to bypass guards. |
-| Slot reserved, window missing | Logical history persists. `-d` retains it; only eligible confirmed `-x` retires it in this version. |
+| Slot reserved, window missing | Native absence is unverified or retirement is blocked. Inspect `-l`/`-s`; eligible confirmed `-d` or `-x` can verify and retire it. |
 | `-S` refused | Check all managed entries, placement, exact native identity, intended desktop and complete export metadata. Different effective policies are not silently merged. Old last-good/history stays intact. |
 | Snapshot unsafe path/permissions or concurrent save | Resolve ownership/private-mode/link issue, or let the active writer finish. Do not chmod globally or point latest outside its private directory. |
 | Snapshot published with warning | Read the specific durability/pruning warning. Publication already happened; no false rollback is promised. Extra old files may remain. |
