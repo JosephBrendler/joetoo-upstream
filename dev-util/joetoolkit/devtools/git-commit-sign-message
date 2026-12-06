@@ -23,6 +23,9 @@ user="joe"   #...........................................# developer's username
 upstream_repository="/home/${user}/joetoo-upstream"   #..# upstream_repository in developer's ${HOME}
 gpg_test_file=""   #.....................................# global assignment of test file (used by cleanup hook)
 
+#git_signing_key="3BFDE867AFA63BAD61817988C5FAC0DC28B717F4"
+git_signing_key="$(git config --get user.signingkey)"
+
 #-----[ functions ]--------------------------------------------------
 
 cleanup-gpg-test()
@@ -47,7 +50,7 @@ git-commit-sign-message()   # (BASH) git-commit staged changes (create local com
     local result=0
     # default to set but empty message
     local _gcsm_msg="${1:-}"
-
+    local git_args=()
     # create a unique test file to sign for this run (or fail)
     j_msg "-${notice}" -p -n "Creating test file ..."
     if gpg_test_file="$(mktemp "${TMPDIR:-/tmp}/${PN}.XXXXXX")"; then result=0; else result=$?; fi
@@ -60,19 +63,23 @@ git-commit-sign-message()   # (BASH) git-commit staged changes (create local com
 
     # sign test file (cache signing key)(ignore smartcard error)
     j_msg "-${notice}" -p "Signing test file ..."
-    gpg --clearsign "$gpg_test_file" > /dev/null 2>&1 || true
+    gpg -u "$git_signing_key" --clearsign "$gpg_test_file" > /dev/null 2>&1 || true
 
     # cryptographically verify resulting clearsigned file
     j_msg "-${notice}" -p -n "Verifying test file signature ..."
-    if gpg --verify "${gpg_test_file}.asc" > /dev/null 2>&1; then result=0; else result=$?; fi
+    if gpg -u "$git_signing_key" --verify "${gpg_test_file}.asc" > /dev/null 2>&1; then result=0; else result=$?; fi
     right_status "$result" "$notice" || die "failed to verify test file signature" "$result"
 
     # clean up the signature file to reset (or fail)
     cleanup-gpg-test || die "failed to clean up gpg test files"
 
     # signoff and sign the commit (or fail)
-    j_msg "-${notice}" -p "Running git commit -s -S -m ..."
-    if git commit -s -S -m "${_gcsm_msg}"; then result=0; else result=$?; fi
+    j_msg "-${notice}" -p "Running git commit -s -S -m --gpg-sign=..."
+    # assign git args in an array for readability
+    git_args=( commit -s )   #....................# commit with DCO sign off
+    git_args+=( -m "${_gcsm_msg}" )   #...........# include this message
+    git_args+=( --gpg-sign="$git_signing_key" )   # cryptographically sign commit with this key
+    if git "${git_args[@]}"; then result=0; else result=$?; fi
     j_msg "-${notice}" -p -n "git commit result: "
     handle_result "$result" "" "" "$notice" || die "failed to commit staged changes" "$result"
 
