@@ -257,6 +257,10 @@ choose_checker() {
     local clean_first_word
     clean_first_word=$(echo "$shebang_line" | awk '{print $1}' | sed 's|^#!||')
     local base_executable="${clean_first_word##*/}"
+    # (re)initialize checker selection for each target
+    executable=""
+    arguments=()
+
     j_msg "-${debug}" -p "base_executable: $base_executable"
     # handle portable shebang wrappers (e.g. for python3 -> #!/usr/bin/env python3)
     if [ "$base_executable" = "env" ]; then
@@ -265,6 +269,7 @@ choose_checker() {
         second_word=$(echo "$shebang_line" | awk '{print $2}')
         base_executable="${second_word##*/}"
     fi
+
     j_msg "-${debug}" -p "base_executable: $base_executable"
     case "$base_executable" in
         # for valid shells, use the executable with its noexec flag (just parse to check syntax)
