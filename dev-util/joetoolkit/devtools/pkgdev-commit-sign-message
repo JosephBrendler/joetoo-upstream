@@ -34,11 +34,11 @@
 # @cont pcsm "message"   #.......................................# create local signed signed-off commit with message
 # @cont gpom   #.................................................# push commit to github
 # @note pcsm runs egencache which updates repo-level metadata for packages impacted by eclass changes.
-# @append pcsm also runs pkgdev commit --dry-run --all ...; confirm_continue_or_exit; pkgdev commit --all ...
+# @append pcsm also runs pkgdev commit --dry-run ...; confirm_continue_or_exit; pkgdev commit ...
 # @append which includes QA checks and gpg sign and signoff on the local commit it creates
 
 # @note pcsm runs egencache before committing to update repository metadata
-# @note pkgdev commit --dry-run --all --scan provides final commit-oriented QA before confirmation
+# @note pkgdev commit --dry-run --scan provides final commit-oriented QA before confirmation
 # @append the final pkgdev commit creates the signed-off and GPG-signed local commit
 
 ## shellcheck source=/usr/sbin/script_header_joetoo.shellcheck_var_stub
@@ -89,7 +89,16 @@ pkgdev-commit-sign-message() # (BASH) pkgdev-commit-sign-message - prepare, QA, 
     local _pcsm_msg="${1:-}"
     # set up variable to assign to egencache flag --repositories-configuration=
     local _pcsm_REPOS_CONFIG _pcsm_repoconf
-    local -a commit_args=()
+    local -a commit_args=()   # used in pkgdev commit
+    local -a git_args=()   #..# used in git check for unstaged changes
+    # extract category from unprefixed - global assigned in main; form one of --
+    #     /eclass[/<subdir> - assign "eclass"
+    #     /<category> - assign "eclass"
+    #     /<category>[/<package>[/<subdir>]]
+    local category="${unprefixed%%/*}"
+    local pending_changes   # used to collect output of git check for unstaged changes
+    local ok_msg="" err_msg=""
+    local unrelated_staged  # used to check for unrelated staged changes that should not be committed
 
     # build content for egencache's --repositories-configuration= option
     j_msg "-${notice}" -p -n "Creating --repositories-configuration= for egencache ..."
@@ -106,14 +115,68 @@ pkgdev-commit-sign-message() # (BASH) pkgdev-commit-sign-message - prepare, QA, 
         result=0; else result=$?; fi
     right_status "$result" "$notice" || die "failed to run egencache for --repo=joetoo" "$result"
 
-    # check for unstaged changes and deal with them ( trigger handle_result's || big... )
+    # check for unstaged changes within the selected scope
+    # package scope includes the package directory and associated metadata
+    # repository-global scope is reserved for eclass maintenance
+    # ( trigger handle_result's || big... )
+
+    # build git args in array for readability
+    git_args=( -C "$joetoo_repository"  )   #..................................# run from repo root
+    git_args+=( ls-files --deleted --modified --others --exclude-standard  )   # list changed files
+    if [[ "$pkg" == "eclass" ]]; then
+        [[ "$PWD" == "$joetoo_repository" ]] ||
+            die "eclass maintenance must run from the repository root"
+    else
+        # for non-eclass (packages), set unstaged changes search scope to include pkg and metadata dirs
+        # use git :(...) pathspec arguments to define proper search scope for ls-files
+        git_args+=( -- )   #...................................................# end of opts; rest is args
+        # :(top) (or:/) - forces git to resolve path relative repo root regardless of $PWD
+        git_args+=( ":(top)${category}/${pkg}" )   #...........................# add category/pkg to scope paths
+        # :(top,glob) - tells git to interpret wildcards using shell-style globbing
+        git_args+=( ":(top,glob)metadata/md5-cache/${category}/${pkg}*" )   #..# add pkg metadata to scope paths
+    fi
+
     j_msg "-${notice}" -p -n "Checking for unstaged changes ..."
-    # check the actual output, not just exit status; set negative result = 1 not $? to placate shellcheck
-    if [[ -z "$(git ls-files --deleted --modified --others --exclude-standard)" ]]; then
-        result=0; else result=1; fi
-    handle_result "$result" "no unstaged changes found; result [$result]" \
-        "unstaged changes found; result [$result]" "$notice" || \
-            big-git-rm-add-list-handler "$pkg"
+    # run the git ls-files command and collect output in pending_changes
+    pending_changes=$(git "${git_args[@]}") || die "failed to query unstaged changes"
+
+    # now report on this collection
+    if [[ -z "$pending_changes" ]]; then result=0; else result=1; fi
+    ok_msg="no unstaged changes found; result [$result]"
+    err_msg="unstaged changes found; result [$result]"
+    if handle_result "$result" "$ok_msg" "$err_msg" "$notice"; then
+        # display git status before confirmation prompt
+        git status --short
+    else
+        # stage changes for pkg and display status before confirmation prompt
+        big-git-rm-add-list-handler "$pkg" || die "failed to stage selected changes"
+    fi
+
+    # in package mode, reject staged changes outside the selected scope;
+    # so for this check, exclude the allowed paths and and look for findings
+    if [[ "$pkg" != "eclass" ]]; then
+        # build git_args in array for readability
+        git_args=( -C "$joetoo_repository"  )   #...................................# run from repo root
+        git_args+=( diff --cached --no-renames --name-only )   #....................# print names of staged files
+        # for non-eclass (packages), set unstaged changes search scope to include pkg and metadata dirs
+        # use git :(...) pathspec arguments to define proper search scope for ls-files
+        git_args+=( -- )   #........................................................# end of opts; rest is args
+        # :(top) (or:/) - forces git to resolve path relative repo root regardless of $PWD
+        git_args+=( ":(top,exclude)${category}/${pkg}" )   #........................# add category/pkg to scope paths
+        # :(top,glob) - tells git to interpret wildcards using shell-style globbing
+        git_args+=( ":(top,glob,exclude)metadata/md5-cache/${category}/${pkg}*" )   # add pkg metadata to scope paths
+        unrelated_staged=$(git "${git_args[@]}") || die "failed to check staged commit scope"
+        # check for unrelated staged changes that are not part of this workflow
+        if [[ -n "$unrelated_staged" ]]; then
+            j_msg "-${err}" -p "Unrelated staged changes found --"
+            printf '    %s\n' "$unrelated_staged"
+            die "unrelated staged files exist; review Git index; resolve before resuming workflow"
+        fi
+    fi
+
+    # display the complete staged inventory before confirming the commit
+    git --no-pager diff --cached --stat
+    # confirm user intent to commit (allow opt-out)
     confirm_continue_or_exit
 
     # create a unique test file to sign for this run (or fail)
@@ -140,17 +203,20 @@ pkgdev-commit-sign-message() # (BASH) pkgdev-commit-sign-message - prepare, QA, 
     cleanup-gpg-test || die "failed to clean up gpg test files"
 
     # run a pkgdev commit dry-run to verify QA and confirm to continue
-    j_msg "-${notice}" -p "Running pkgdev commit --dry-run --all --scan ..."
-    commit_args=( commit --dry-run --all --scan )
+    # note: dropped --all from args to limit to proper scope
+    j_msg "-${notice}" -p "Running pkgdev commit --dry-run --scan ..."
+    commit_args=( commit --dry-run --scan )
     if pkgdev "${commit_args[@]}"; then result=0; else result=$?; fi
     j_msg "-${notice}" -p -n "pkgdev commit --dry-run result: "
     handle_result "$result" "" "" "$notice" || die "failed to pkgdev commit --dry-run" "$result"
     confirm_continue_or_exit
 
     # stage changes and signoff and sign the commit (or fail)
-    j_msg "-${notice}" -p "Running pkgdev commit --all --scan --signoff --gpg-sign -m ..."
-    # use big-git-rm-add-list-handler to stage changes, but use --all to catch any egencache changes
-    commit_args=( commit --all --scan )   # stage all; scan for QA
+    # note: dropped --all from args to limit to proper scope
+    j_msg "-${notice}" -p "Running pkgdev commit --scan --signoff --gpg-sign -m ..."
+    # use big-git-rm-add-list-handler to stage changes
+    # note: dropped --all to explicitly scope; staging catches egencache changes
+    commit_args=( commit --scan )   # stage all; scan for QA
     commit_args+=( --signoff )   #........# DCO signoff
     commit_args+=( -m "${_pcsm_msg}" )   ## include this message
     commit_args+=( --gpg-sign  )   #......# cyrptographic signature
@@ -198,20 +264,20 @@ checknotroot
 [[ -n "$git_signing_key" ]] ||
     die "Git user.signingkey is not configured"
 
-rem="${PWD#"${joetoo_repository%/}"}"   # strip joetoo_repository from prefix,
-                                        # leaving / followed by repo-root relative path
-rem="${rem#/}"   #......................# strip '/' from prefix leaving repo-root relative path
-rem2="${rem#*/}"   #....................# strip shortest match for '*/' (category) from prefix,
-                                        # leaving category-relative path (which could be subdir of pkg)
+unprefixed="${PWD#"${joetoo_repository%/}"}"   # strip joetoo_repository from prefix,
+                                               # leaving / followed by repo-root relative path
+unprefixed="${unprefixed#/}"   #...............# strip '/' from prefix leaving repo-root relative path
+category_relative="${unprefixed#*/}"   #.......# strip shortest match for '*/' (category) from prefix,
+                                               # leaving category-relative path (which could be subdir of pkg)
 # possible forms --
 # "" - PWD is repo root - assign "eclass"
 # eclass[/<subdir> - assign "eclass"
 # <category> - assign "eclass"
 # <category>/<package>[/<subdir>] - extract package
-if [[ "$rem2" == "$rem" || "$rem" == eclass/* ]]; then
+if [[ "$category_relative" == "$unprefixed" || "$unprefixed" == eclass/* ]]; then
     package="eclass"   #................# above package level or within eclass
 else
-    package="${rem2%%/*}"   #...........# strip any remaining dir/file names from suffix leaving package
+    package="${category_relative%%/*}"   #...........# strip any remaining dir/file names from suffix leaving package
 fi
 
 separator "$(hostname)" "${PN}-${BUILD}"
