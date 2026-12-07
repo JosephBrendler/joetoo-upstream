@@ -206,7 +206,17 @@ KWin at service start and CLI graphical mutations; revision drift warns,
 incompatible or stale runtime versions require remediation. Rebuild from source
 following KWin upgrades. The qualified development baseline is 6.7.6, not a
 permanent exact-version build dependency; newer SDKs require qualification.
-Plasma 6.8 qualification is not a prerequisite for the initial 0.1.0 release.
+Plasma 6.8 qualification is not a prerequisite for the initial Version 1 release.
+When the pinned same-user Wayland compositor denies `/proc/PID/exe`
+access, corroborate its D-Bus operation mode/version with readable
+procfs process identity. Installed executable metadata demonstrably
+newer than the estimated process start requires a graphical restart.
+The timestamp check is conservative, not inode proof, and wall-clock
+changes limit it. Matching required build/installed/running versions
+with protected executable freshness report WARN, not MATCH; known
+mismatch, missing records or failed identity checks still block.
+Restart the graphical session after KWin package changes, including
+same-version replacements. No elevated privileges are required.
 Unavailable native identity and close functionality must fail closed; ordinary
 KWin title-bar close buttons are unaffected. Native Wayland managed close and
 recovery identity depend on the effect as well as XWayland close.
@@ -618,6 +628,19 @@ A reboot/new KWin session is not an old-UUID recovery target; any later
 restore uses fresh instances through the explicitly requested `-r`.
 The durable last-good snapshot remains independent and unchanged by retirement.
 
+The confirmed ordinary-user `-z` operation archives a fully validated obsolete
+runtime checkpoint only when the pinned broker reports synchronized, idle
+`different_compositor_session` with the same record count and the historical
+compositor process is no longer live. It refuses current-process, invalid,
+unknown or active state. Recheck authority and checkpoint bytes after
+confirmation; stop OpenRC, verify no broker/supervisor remains, publish a
+private exclusive exact-byte archive under the XDG state
+`joetoo-kwin/checkpoint-archive/` directory, and only then remove the active
+file. Restart and boundedly verify a new empty synchronized ready broker.
+Do not perform concurrent service administration. A failed restart retains
+the archive. Reset never closes windows, changes focus or modifies snapshots,
+configuration or history. It is not a general force-clear operation.
+
 ### 8.2 Durable last-good launch plan and fresh-instance restore
 
 The separate durable last-good store uses
@@ -670,6 +693,7 @@ authority over old UUIDs.
 | `-m X Y WIDTH HEIGHT` | Change position/size and preserve desktop |
 | `-m DESKTOP X Y WIDTH HEIGHT` | Specify desktop, position and size |
 | `-x` | confirmed fixed-set progressive retirement of authenticated absences and verified graceful closes; retain failed/unresolved entries |
+| `-z` | confirmed archival of obsolete different-compositor checkpoint and verified broker reinitialization; no window closure |
 | `-d MANAGED_ID` | confirmed graceful close or verified absence of one authenticated managed registration; retire verified record/slot; retain failures/unresolved entries |
 | `-l` | Read-only fixed-width managed inventory; indented original recipe at info verbosity |
 | `-i MANAGED_ID` | Read-only detail for one validated managed ID; always displays original recipe or unavailable |
