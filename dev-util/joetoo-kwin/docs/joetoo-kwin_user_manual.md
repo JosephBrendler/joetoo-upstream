@@ -76,11 +76,16 @@ Start the user service explicitly from the graphical account's session with
 `rc-service -U joetoo-kwind start` after completing the setup. The service can
 also use the existing `$XDG_RUNTIME_DIR/bus` socket if no address is inherited.
 
-The native effect must match the running KWin/kwin-x11 SDK/ABI and be explicitly
-loaded through supported KWin mechanisms. Follow the
-[native component instructions](../native/managed-close/README.md); do not reuse
-an incompatible plugin binary or substitute an unsafe close mechanism. The new
-snapshot/history code does not require a native API expansion.
+The native effect must match the running KWin/kwin-x11 SDK/ABI. On explicit
+OpenRC user-service startup, the service checks build compatibility, loads
+`joetoo_managed_close` if supported but not loaded, and verifies that the
+loaded effect's private D-Bus service belongs to the same KWin owner. Startup
+fails with a diagnostic if readiness cannot be established. Normal service
+stop does not unload the effect. Follow the
+[native component instructions](../native/managed-close/README.md) for build
+or diagnostic operations; routine production startup does not require a
+manual load. Do not reuse an incompatible plugin binary or substitute an
+unsafe close mechanism. Snapshot/history does not require a native API expansion.
 
 Read-only service check (after installation by the operator):
 
@@ -90,6 +95,10 @@ joetoo-kwin -h
 # End of commands
 
 ```
+
+The CLI startup banner reports the package version/revision from
+`/usr/share/joetoo-kwin/BUILD`; a missing file gives `0.0.0` (for example,
+an uninstalled development copy). This is distinct from the native SDK records.
 
 Both `rc-service -U joetoo-kwind status` and `joetoo-kwin -s` report current
 KWin build provenance separately from service/registry state. A valid comparison
@@ -317,18 +326,30 @@ historical fields, and queries leave unknown fields absent. This is neither exac
 frame restoration nor authorization to close. `-l` and `GetManaged` do not grant
 ownership by displaying an ID.
 
-If `-s` reports `different_compositor_session` with an obsolete checkpoint,
-use `joetoo-kwin -z` in a graphical terminal as the ordinary user. Review
-the displayed retained-record count and type `RESET` to proceed. The old
-compositor must no longer be alive; the broker must confirm synchronized
-idle obsolete state. Empty and nonempty obsolete checkpoints are eligible;
-current-session, invalid, unknown or active state is refused. No launch
-configuration is sourced. Do not concurrently start/stop the service or
-run another administrative operation. The private exact-byte copy goes
-to `${XDG_STATE_HOME:-$HOME/.local/state}/joetoo-kwin/checkpoint-archive/`
-(relative state paths use the default). The service is stopped before
-archival; only a verified copy permits active checkpoint removal. A
-successful restart must report an empty synchronized ready registry.
+Use `joetoo-kwin -z` in a graphical terminal as the ordinary user when
+an obsolete runtime checkpoint prevents normal recovery. The historical
+compositor must independently be established as no longer live. Empty and
+nonempty obsolete checkpoints are eligible; current/live, invalid or
+unproved checkpoints are refused. The old broker need not be running or
+report any particular recovery classification. Confirm using the normal
+`Do you want to continue?` prompt; a negative answer exits with status 1
+without changing the service or files. No launch configuration is sourced.
+Do not concurrently start/stop the service or run another administrative
+operation. The private exact-byte copy goes to
+`${XDG_STATE_HOME:-$HOME/.local/state}/joetoo-kwin/checkpoint-archive/`
+(relative state paths use the default). The service and broker must be
+stopped before archival; only a verified copy permits active checkpoint
+removal. A successful restart must report an empty synchronized ready
+registry. The default readiness polling is 50 ms for up to 200 checks
+(nominal 10 seconds); command-line environment assignments
+`JOETOO_KWIN_RESET_POLL_MS` and `JOETOO_KWIN_RESET_MAX_ATTEMPTS` may override
+these bounds (1–999 each, product at most 60,000 ms). Individual bus queries
+are bounded, and elapsed polling is checked as well. These are administrative
+settings, not launch configuration values. The Bash CLI uses the private
+checkpoint envelope and historical process start time, not the old
+broker recovery state or native build-info. The normal OpenRC startup
+compatibility check remains. An archival failure attempts to restart
+the service if it is still proved stopped, but reset reports failure.
 If an error occurs after stopping, inspect `rc-service -U joetoo-kwind
 status`, `joetoo-kwin -s` and the reported archive before retrying; do
 not discard either file. No snapshots, configurations or application
