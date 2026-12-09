@@ -43,9 +43,14 @@ alias   gpom='git push origin master'
 alias     qm='qemu-image-mount'
 alias     ql='qemu-image-launch'
 
-alias     ow='xdotool_open_windows'
-alias     cw='xdotool_close_windows'
-alias     mw='xdotool_sizemove_this_window'
+#alias     ow='xdotool_open_windows'
+#alias     cw='xdotool_close_windows'
+#alias     mw='xdotool_sizemove_this_window'
+
+alias     jk='joetoo-kwin'      # generic abbreviation
+alias     ow='joetoo-kwin -o'   # launch current eselected config
+alias     cw='joetoo-kwin -x'   # close ALL managed windows
+alias     mw='joetoo-kwin -m'   # move window (see jk -h)
 
 alias     tl='tail -n50'
 

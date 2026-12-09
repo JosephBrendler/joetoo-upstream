@@ -1,0 +1,10 @@
+. tarup bug: record now, fix separately
+tarup-001 — run when only one pre-existing matched tarball exists archives that instead of saving
+Open
+
+Component: dev-util/joetoolkit/devtools/tarup
+Observed in supplied source: run when only one pre-existing matched tarball exists
+archives that file (the only remaining "previous") instead of saving
+Expected: The intended policy is to always keep at least two (current and previous).
+Consequence: Only one pubilshed source build available; a previous downstream ebuild will have no source
+Next action:  Correct tarup rotation

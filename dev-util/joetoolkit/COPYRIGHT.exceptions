@@ -2,6 +2,8 @@
 ./COPYRIGHT.exceptions
 ./LICENSES.package
 ./TARBALL.exclusions
+./BUG_tracker
+./ISSUE_tracker
 ./joetoolkit/server_certs/Brendler_Consulting_LLC_Root_CA.crt
 ./joetoolkit/server_certs/Brendler_Consulting_LLC_Intermidiate_CA.crt
 ./joetoolkit/server_certs/imjoe.pem
