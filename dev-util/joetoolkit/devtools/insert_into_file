@@ -58,11 +58,15 @@ re_initialize_variables() {
     right_status $? "${info}" || FLAGGED=$TRUE
 
     j_msg "-${info}" -p -n "sourcing BPN"
-    # shellcheck source=/etc/insert_into_file/BPN
+    ### shellcheck source=/etc/insert_into_file/BPN
+    # BPN is generated at installation time and consumed indirectly via varlist
+    # shellcheck source=/dev/null
     source "/etc/${PN}/BPN"
     right_status $? "${info}" || FLAGGED=$TRUE
 
     j_msg "-${info}" -p -n "sourcing script_header_joetoo_extended"
+    # Extended-header functions are already represented in the filtered stub.
+    # shellcheck source=/dev/null
     source "/usr/sbin/script_header_joetoo_extended"
     right_status $? "${info}" || FLAGGED=$TRUE
 

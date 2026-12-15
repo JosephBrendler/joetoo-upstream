@@ -11,6 +11,7 @@ source /usr/sbin/script_header_joetoo
 PN=${0##*/}   # like =$(basename $0) but w/o subshell and function call
 
 key_router_services=(
+  dbus
   net.eth0
   net.br0
   ipset
@@ -23,13 +24,17 @@ key_router_services=(
   hostapd
   haveged
   conntrackd
-  samba
-  cronie
-  chronyd
+  openvpn.server
   node_exporter
   prometheus
   systat
   grafana
+  alloy
+  loki
+  rsync
+  samba
+  cronie
+  chronyd
 )
 
 #-----[ functions ]-----------------------------------------------------------------

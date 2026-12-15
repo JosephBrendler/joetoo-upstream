@@ -9,3 +9,4 @@
 ./joetoolkit/server_certs/imjoe.pem
 ./joetoolkit/server_certs/imjoe.crt
 ./devtools/script_header_joetoo.shellcheck_filtered_stub
+./test/script_header_joetoo.shellcheck_filtered_stub

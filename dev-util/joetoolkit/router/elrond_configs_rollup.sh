@@ -74,6 +74,7 @@ configs=(
 /etc/haveged.conf /etc/conf.d/haveged
 /etc/samba/smb.conf /etc/conf.d/samba
 /etc/conf.d/stubby /etc/conf.d/node_exporter /etc/conf.d/prometheus
+/etc/grafana/grafana.ini /etc/conf.d/grafana /etc/init.d/grafana
 /etc/prometheus/prometheus.yml /etc/sysconfig/node_exporter
 /etc/sysstat /etc/sysstat.ioconf
 )

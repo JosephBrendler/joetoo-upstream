@@ -65,11 +65,11 @@ handle_result $? ${notice}; show-result $?
 separator "$PN" "(ip6tables -vnL --line-numbers)"
 ip6tables -vnL --line-numbers | tee -a "${logFile}"
 handle_result $? ${notice}; show-result $?
-separator "$PN" "(ip route show)"
-ip route show | tee -a "${logFile}"
+separator "$PN" "(ip -4 route show)"
+ip -4 route show | tee -a "${logFile}"
 handle_result $? ${notice}; show-result $?
 separator "$PN" "(ip -6 route show)"
-ip route show | tee -a "${logFile}"
+ip -6 route show | tee -a "${logFile}"
 handle_result $? ${notice}; show-result $?
 
 # show DNS resolution functionality

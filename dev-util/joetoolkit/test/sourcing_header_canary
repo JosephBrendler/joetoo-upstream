@@ -6,9 +6,10 @@
 #
 # originally a copy of validate_scripts - don't let that confuse you; THIS file is a canary
 
-# shellcheck source=/usr/sbin/script_header_joetoo
-# shellcheck source=/usr/sbin/script_header_joetoo_extended
-# shellcheck source=/usr/sbin/script_header_joetoo_unicode
+## shellcheck source=/usr/sbin/script_header_joetoo
+## shellcheck source=/usr/sbin/script_header_joetoo_extended
+## shellcheck source=/usr/sbin/script_header_joetoo_unicode
+# shellcheck source=./script_header_joetoo.shellcheck_filtered_stub
 source /usr/sbin/script_header_joetoo
 
 #-----[ global variables ]-------------------------------------------------------------------

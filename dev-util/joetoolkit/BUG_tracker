@@ -8,3 +8,592 @@ archives that file (the only remaining "previous") instead of saving
 Expected: The intended policy is to always keep at least two (current and previous).
 Consequence: Only one pubilshed source build available; a previous downstream ebuild will have no source
 Next action:  Correct tarup rotation
+
+. jping bugs: record now, fix separately
+
+jping-001 — netcat backend reports successful TCP connections as Down with OpenBSD netcat
+Open
+
+Component: dev-util/joetoolkit/iptools/jping
+Affected version: joetoolkit-1.0.27
+Reported: 2026-12-13
+
+Observed on nuthuvia during investigation of Tahawus binhost accessibility:
+
+    jping -c ne -p 443 tahawus -t 2 -W 2
+
+Reported both IPv4 and IPv6 addresses as Down, although the HTTPS service was accessible using both address families.
+
+Independent netcat commands succeeded:
+
+    timeout 2 nc -zv -w 2 -4 192.168.62.179 443
+    timeout 2 nc -zv -w 2 -6 fd62:6262:6262:0:4463:94c7:f7ad:d7a4 443
+
+Both returned exit status 0.
+
+Installed netcat implementation:
+    net-analyzer/openbsd-netcat-1.219_p1
+
+Observed in supplied source:
+    _do_netcat() / _netcat_cmd(), lines 1264-1301
+
+The command output is captured, but its exit status is discarded. Both FAST and ENRICHED modes determine successful connection by searching the captured output for the string "open".
+
+Traditional netcat normally includes "open" in its successful connection message. OpenBSD netcat reports "succeeded!" instead.
+
+Expected: A successful TCP connection should be reported as Up in FAST mode and Up/Open in ENRICHED mode, regardless of which supported netcat implementation is installed.
+
+Consequence: False-negative connectivity results from a functioning netcat implementation. Automated or manual decisions based on these results may incorrectly conclude that hosts or services are unavailable.
+
+Next action:
+- Capture the exit status immediately following execution of netcat.
+- Use exit status 0 as the authoritative indication of successful TCP connection, subject to qualification of each supported implementation.
+- Follow the general exit-status handling approach already used in _socat_cmd().
+- Do not rely on matching "open" or "succeeded" to establish successful connection.
+- Retain captured command output for diagnostics and classification of unsuccessful connections.
+- Test both FAST and ENRICHED modes, IPv4 and IPv6, and serial and parallel execution.
+- Coordinate with jping-002 and jping-006.
+
+
+jping-002 — netcat implementation detection and command-line compatibility
+Open
+
+Component: dev-util/joetoolkit/iptools/jping
+Related component: dev-util/joetoolkit ebuild dependency declarations
+Affected version: joetoolkit-1.0.27
+Reported: 2026-12-13
+
+Observed in supplied source:
+    _do_netcat() / _netcat_cmd(), lines 1210-1330
+
+The netcat backend was originally developed with assumptions concerning the installed netcat implementation. Gentoo provides multiple implementations of nc with differences in supported options, IPv6 capabilities, timeout behavior, diagnostic output and potentially exit-status semantics.
+
+Relevant Gentoo packages:
+
+    net-analyzer/netcat-110.20180111-r2
+    net-analyzer/openbsd-netcat-1.219_p1
+
+The traditional netcat package provides an ipv6 USE flag. OpenBSD netcat supports explicit IPv4 and IPv6 selection using -4 and -6.
+
+The current implementation unconditionally constructs arguments using assumptions about the available netcat options.
+
+Additionally, _netcat_cmd() passes "${fam}" as a quoted scalar argument. When the target is a hostname rather than a recognized numeric address, fam may be empty, resulting in an unintended empty command-line argument.
+
+Expected: jping should work with either supported Gentoo netcat implementation without requiring the user to uninstall or replace an otherwise functioning nc package.
+
+Consequence: Implementation-dependent command failures, incorrect address-family handling and false-negative results.
+
+Next action:
+
+1. Detect the actual nc executable and its supported capabilities once during initialization of the netcat backend, before entering the serial or parallel execution engine.
+
+   Recommended methods:
+   - Locate nc using command -v or type -P.
+   - Inspect its resolved executable path where useful.
+   - Capture nc -h output, including stderr, under LC_ALL=C.
+   - Do not assume nc -h returns exit status 0.
+   - Identify known implementation signatures and supported command-line options.
+   - Optionally use Portage package ownership information as a supplementary diagnostic on Gentoo.
+   - Do not depend solely on the installed package list or executable basename.
+
+2. Establish a small compatibility profile for each supported implementation, recording capabilities such as:
+   - IPv4 support.
+   - IPv6 support.
+   - Explicit -4 and -6 address-family selection.
+   - Zero-I/O TCP port scanning using -z.
+   - Verbose reporting using -v.
+   - Numeric-only operation using -n.
+   - Native connection timeout using -w.
+   - Accepted timeout value format.
+   - Reliable TCP connection exit-status behavior.
+
+3. Construct command-line options using Bash arrays according to the detected implementation or capability profile.
+
+   For OpenBSD netcat, the currently verified forms are:
+
+       nc -4 -zv -w 2 192.168.62.179 443
+       nc -6 -zv -w 2 fd62:6262:6262:0:4463:94c7:f7ad:d7a4 443
+
+   For traditional Gentoo netcat, inspect and test the actual installed version, including the ipv6 USE flag configuration, before selecting the appropriate flags.
+
+   Where an implementation can infer the address family from a numeric target, explicit -4/-6 flags may be unnecessary.
+
+4. Replace the optional family scalar with an initialized Bash array:
+
+       local -a fam=()
+
+   Populate that array only when a supported explicit address-family option is needed, and expand it using:
+
+       "${fam[@]}"
+
+   This avoids passing an empty positional argument.
+
+5. Preserve the original user-supplied waittime. Derive an implementation-specific timeout value in a local variable when integer rounding is necessary.
+
+6. Retain GNU timeout as an independent outer execution safeguard, while distinguishing outer timeout expiration from native netcat errors.
+
+7. Provide an explicit diagnostic when:
+   - No supported nc implementation is available.
+   - Required options are unsupported.
+   - IPv6 is requested but the installed implementation lacks IPv6 support.
+   - An unknown implementation cannot be safely classified.
+
+   Do not report an unsupported invocation as evidence that the target is Down.
+
+8. Report the detected implementation, relevant capabilities and actual command-line arguments at appropriate verbosity/debug levels.
+
+9. Review joetoolkit ebuild dependencies. If the current dependency requires traditional netcat exclusively, consider allowing either supported package after qualification.
+
+10. Test both supported Gentoo implementations, including traditional netcat with and without IPv6 capability where practical.
+
+Do not introduce a new mandatory dependency solely to identify the netcat implementation.
+
+Related: jping-001, jping-003, jping-006.
+
+
+jping-003 — nmap backend passes an unintended empty argument for IPv4 targets
+Open
+
+Component: dev-util/joetoolkit/iptools/jping
+Affected version: joetoolkit-1.0.27
+Reported: 2026-12-13
+
+Observed on nuthuvia:
+
+    jping -c nm -p 443 tahawus -t 2 -W 2
+
+Reported:
+    IPv4: Down
+    IPv6: Up
+
+The IPv4 operation appeared to consume approximately the full configured timeout.
+
+Independent nmap commands using the same target and scan options succeeded:
+
+    nmap --max-retries 0 -R -Pn -T4 \
+        --host-timeout 2200ms -p 443 -oG - 192.168.62.179
+
+Reported:
+    443/open/tcp//https///
+
+Completed in approximately 0.02 seconds.
+
+Independent TCP connect scans, SYN scans, netcat, socat and HTTPS retrieval also established that the IPv4 service was accessible.
+
+Observed in supplied source:
+    _do_nmap() / _nmap_cmd(), lines 1088-1095
+
+    local fam=""
+    case "$_target" in *:* ) fam=("-6") ;; esac
+
+    _out=$(timeout "$timeout" nmap "$fam" \
+        "${_nm_opts[@]}" "$_target" 2>&1)
+
+For IPv4, the quoted empty scalar "$fam" results in an unintended empty positional argument being passed to nmap. For IPv6, it correctly passes -6.
+
+Expected: IPv4 and IPv6 scans should receive only their intended command-line arguments and correctly report the requested port state.
+
+Consequence: Potential interpretation of an unintended target specification, unnecessary resolution attempts, command failure or timeout, and false-negative IPv4 results.
+
+Status of diagnosis:
+The empty-argument source defect is confirmed. Its precise causal relationship to the observed IPv4 timeout has not yet been isolated experimentally.
+
+Next action:
+
+1. Reproduce the suspected failure independently:
+
+       time timeout 2 nmap "" --max-retries 0 -R -Pn -T4 \
+           --host-timeout 2200ms -p 443 -oG - \
+           192.168.62.179
+
+       echo "Exit status: $?"
+
+2. Compare with:
+
+       time timeout 2 nmap --max-retries 0 -R -Pn -T4 \
+           --host-timeout 2200ms -p 443 -oG - \
+           192.168.62.179
+
+       echo "Exit status: $?"
+
+   Perform both tests under the same user account.
+
+3. Replace the optional scalar argument with an array:
+
+       local -a fam=()
+       case "$_target" in *:* ) fam+=("-6") ;; esac
+
+       _out=$(timeout "$timeout" nmap "${fam[@]}" \
+           "${_nm_opts[@]}" "$_target" 2>&1)
+
+4. Capture and inspect the command exit status and actual argument vector.
+
+5. If the isolated empty-argument experiment does not reproduce the observed timeout, investigate the common execution engine, timeout handling, resolution behavior and result parsing further.
+
+6. Verify operation under root and an ordinary user, including the differences between privileged SYN scanning and unprivileged TCP connect scanning.
+
+7. Test IPv4, IPv6, hostnames, numeric addresses, serial and parallel execution.
+
+Related: jping-002, jping-004, jping-005, jping-006.
+
+
+jping-004 — incorrect decimal-seconds-to-milliseconds conversion in nmap and fping backends
+Open
+
+Component: dev-util/joetoolkit/iptools/jping
+Potential shared component: script_header_joetoo or script_header_joetoo_extended
+Affected version: joetoolkit-1.0.27
+Reported: 2026-12-13
+
+Observed in supplied source:
+    _do_nmap(), lines 1060-1062
+    _do_fping(), lines 959-967
+
+Both backends use substantially the same conversion:
+
+    local _int=${waittime%%.*}
+    local _frac=${waittime#*.}
+    local _wait_ms=$(( (_int * 1000) + (_frac * 100) ))
+
+This calculation assumes that the fractional portion contains exactly one decimal digit. If the input contains no decimal point, both variables receive the original integer value.
+
+Examples of incorrect conversion:
+
+    Input     Actual ms     Expected ms
+    0.1             100             100
+    0.5             500             500
+    0.05            500              50
+    0.25           2500             250
+    0.75           7500             750
+    1              1100            1000
+    1.5            1500            1500
+    2              2200            2000
+    5              5500            5000
+
+Leading zeros may also cause incorrect octal interpretation or Bash arithmetic errors.
+
+Observed during investigation:
+
+    jping -c nm -p 443 tahawus -t 2 -W 2
+
+Produced:
+
+    --host-timeout 2200ms
+
+instead of:
+
+    --host-timeout 2000ms
+
+Additionally, the timing parameter validation in validate_input() currently removes all decimal points before testing for an integer. This is insufficient to reject malformed decimal values containing multiple decimal points.
+
+Expected: Correct interpretation of integer and fractional timeout values without unintended octal interpretation, arithmetic errors or backend-specific inconsistencies.
+
+Consequence: Unexpectedly short or long waits, premature termination, degraded scanning performance, invalid arithmetic and possible false-negative results.
+
+Next action:
+- Correct timing parameter validation using an appropriate decimal-number validator.
+- Review existing isfloat and isfloat_regex helpers before introducing new validation code.
+- Establish a common seconds-to-milliseconds conversion helper using Bash integer arithmetic.
+- Explicitly interpret arithmetic operands as base 10.
+- Pad or truncate the fractional component appropriately to obtain three decimal places.
+- Define a deliberate rounding or rejection policy for sub-millisecond precision.
+- Define behavior for zero and unsupported minimum or maximum timeout values.
+- Review the interaction between the outer GNU timeout and each backend's native timeout. Avoid having the outer timeout terminate a valid operation unexpectedly before its native timeout can expire.
+- Apply the common conversion to both nmap and fping.
+- Review other joetoolkit timeout conversions for the same pattern.
+- Consider placing the helper in the appropriate shared script header if sufficiently reusable.
+
+Suggested conversion approach, subject to validation and boundary testing:
+
+    seconds_to_ms() {
+      local _int="${1%%.*}"
+      local _frac=""
+
+      if [[ "$1" == *.* ]]; then
+        _frac="${1#*.}"
+      fi
+
+      _frac="${_frac}000"
+      _frac="${_frac:0:3}"
+
+      printf '%d\n' \
+        "$(( 10#${_int:-0} * 1000 + 10#${_frac} ))"
+    }
+
+The example assumes a previously validated, nonnegative decimal value and truncates sub-millisecond precision.
+
+Regression testing should include integer inputs, one-, two- and three-digit fractional inputs, leading zeros, malformed inputs and relevant boundary values.
+
+Related: jping-003, jping-005, jping-006.
+
+
+jping-005 — nmap diagnostic messages describe obsolete execution architecture
+Open
+
+Component: dev-util/joetoolkit/iptools/jping
+Affected version: joetoolkit-1.0.27
+Reported: 2026-12-13
+
+Observed in supplied source:
+    _do_nmap(), lines 1038-1137
+
+Diagnostic messages currently describe:
+
+    ipv4 native parallel command: nmap ... ${targets_4[@]}
+    ipv6 manual parallel command: timeout --signal=INT 2 nmap ... -6 $target
+
+The actual implementation executes an individual nmap command for each target using either:
+
+    _jping_parallel_core "_nmap_cmd"
+
+or:
+
+    _jping_serial_core "_nmap_cmd"
+
+Both address families use GNU timeout and the configured timeout value. Neither follows the hybrid execution model described by the existing diagnostic messages.
+
+The reported --signal=INT option and hardcoded two-second timeout do not correspond to the actual invocation.
+
+The unused targets_4, targets_6 and host_names declarations appear to be remnants of the previous implementation.
+
+Comments concerning native parallelization and the redundancy of GNU timeout are also inconsistent with the current implementation.
+
+Expected: Diagnostic messages, comments and declarations should accurately reflect the code being executed.
+
+Consequence: Misleading troubleshooting information. During investigation of jping-003, the displayed IPv4 command succeeded independently because it did not represent the actual argument vector passed by jping.
+
+Next action:
+- Correct the nmap diagnostic command descriptions.
+- Identify whether serial or manual parallel execution is in use.
+- Report the actual configured timeout.
+- Report the actual optional address-family arguments.
+- Where appropriate, construct a command array and use the same array for execution and debug reporting.
+- Consider using Bash printf '%q' to produce an unambiguous representation of the argument vector, including empty arguments.
+- Remove unused legacy declarations after verifying they are no longer referenced.
+- Correct stale comments and section headings.
+- Review netcat and other backend diagnostic messages for comparable discrepancies.
+
+Do not restore or redesign native parallelization as part of this corrective maintenance task. Treat performance optimization as separate work.
+
+Related: jping-003, jping-004.
+
+
+jping-006 — netcat and nmap backend result classification is insufficiently precise
+Open
+
+Component: dev-util/joetoolkit/iptools/jping
+Affected version: joetoolkit-1.0.27
+Reported: 2026-12-13
+
+Observed in supplied source:
+
+    _netcat_cmd(), lines 1264-1301
+    _nmap_cmd(), lines 1088-1131
+
+Netcat findings:
+- Successful connections are detected by unrestricted matching of "open" in captured output rather than using command exit status.
+- Explicit connection refusal is classified as Up/Filtered.
+- Other failures are classified as Down/Closed without distinguishing timeout, resolution failure, unsupported options or command execution errors.
+- Native netcat exit status and GNU timeout exit status are not preserved for classification.
+
+Nmap findings:
+- Successful port detection uses unrestricted matching of "open" anywhere in captured output.
+- Closed and filtered states are also detected by unrestricted text matching.
+- Command execution status is discarded.
+- Filtered ports are reported as Up/Timedout.
+- The -Pn option instructs nmap to assume the host is online; its reported host Up status is therefore not necessarily independent evidence of host reachability.
+- Scan errors, incomplete scans and genuine network timeouts are not adequately distinguished.
+
+Expected: Host reachability, requested port state and backend execution status should be distinguished to the extent supported by the selected tool.
+
+Consequence: False positives, false negatives, misleading enriched output, incorrect port-state classifications and unreliable summary counts.
+
+Next action:
+
+1. Define the intended meaning of FAST and ENRICHED results before changing the backend implementations.
+
+   FAST mode should answer whether the requested TCP service is accessible.
+
+   ENRICHED mode should distinguish the best available evidence concerning host reachability and port state.
+
+2. For netcat:
+   - Use exit status 0 to establish successful TCP connection.
+   - Normally classify explicit connection refusal as Closed rather than Filtered.
+   - Do not classify an unknown execution error as Closed.
+   - Distinguish native timeout, outer GNU timeout, DNS failure and unsupported arguments.
+   - Use implementation-specific diagnostic parsing only where necessary.
+   - Use LC_ALL=C where textual diagnostics must be parsed.
+
+3. For nmap:
+   - Capture and evaluate command execution status.
+   - Do not equate successful nmap execution with an open port.
+   - Parse the actual requested target, port, protocol and state from nmap's greppable output.
+   - Restrict matching to actual Ports records rather than arbitrary captured output.
+
+   An illustrative single-port match is:
+
+       grep -qF "${port}/open/tcp/"
+
+   This should be applied to an appropriate Ports record, not indiscriminately to all command output.
+
+   - Distinguish Open, Closed and Filtered.
+   - Do not interpret a filtered port or a host assumed Up by -Pn as proof of host reachability.
+   - Distinguish incomplete or timed-out scans from valid completed scans.
+
+4. For both backends:
+   - Preserve raw diagnostics for debug reporting.
+   - Distinguish GNU timeout expiration (normally exit status 124) from command execution failures and normal backend results.
+   - Review handling of timeout utility errors and missing/non-executable commands.
+   - Establish a conservative Unverified or equivalent state when reliable classification is impossible.
+   - Do not convert backend errors into definitive statements about target accessibility.
+
+5. Review return-code conventions between individual backend functions and the common serial/parallel execution engines.
+
+6. Use controlled regression targets representing:
+   - Open TCP port.
+   - Explicitly refused TCP connection.
+   - Silently dropped connection attempt.
+   - Unreachable network or address.
+   - Unresolvable hostname.
+   - Unsupported command-line option.
+   - Missing backend executable.
+   - Outer timeout expiration.
+   - Incomplete nmap scan.
+
+7. Verify both display output and summary counts.
+
+Retain the existing greppable nmap output format for the immediate correction. Consider XML output as a separate future robustness enhancement if warranted.
+
+Related: jping-001 through jping-005, jping-007.
+
+
+jping-007 — common execution engine result accounting and backend error propagation require review
+Open
+
+Component: dev-util/joetoolkit/iptools/jping
+Affected version: joetoolkit-1.0.27
+Reported: 2026-12-13
+
+Observed in supplied source:
+    _jping_parallel_core(), lines 711-814
+    _jping_serial_core(), beginning at line 816
+
+The common execution engines capture backend display output and derive host-status and port-state counters by matching textual fragments in the formatted result.
+
+Backend return codes are not consistently captured or propagated as independent execution results.
+
+Some backend functions also use different return-code conventions for comparable success and failure conditions.
+
+The host-status counting expressions additionally contain broad matches for "Unreachable" and "Timedout", which should be reviewed to ensure that port-state information does not incorrectly affect host-status accounting.
+
+Expected: Consistent host and port summary counts, equivalent results in serial and parallel execution, and preservation of backend execution failures as distinct from target connectivity failures.
+
+Consequence: Backend corrections may produce accurate individual display lines while leaving incorrect summary counts or masking operational failures.
+
+Next action:
+- Document the contract between backend command functions and the common execution engines.
+- Review return-code semantics for all existing backends, using netcat, nmap and socat as initial examples.
+- Verify that the host-status and port-state counters are independent and accurate.
+- Review handling of unresolved hostnames and unsupported address families.
+- Verify that serial and parallel engines produce equivalent results for the same inputs.
+- Verify that results are counted once per intended target address.
+- Review suppression of stderr and ensure useful execution diagnostics remain accessible in debug mode.
+- Prefer minimal changes compatible with the existing architecture for the corrective release.
+- Consider more structured internal result representation separately if necessary.
+
+Related: jping-006.
+
+
+. jping-001 through jping-007 — common regression qualification and investigation reference
+
+All entries above originated from the same investigation on 2026-12-13.
+
+Original incident:
+    nuthuvia could not retrieve Portage binhost package information from
+    https://Tahawus.brendler/packages/x86_64-pc-linux-gnu-ivybridge-packages
+
+The original HTTPS outage was attributable to Apache no longer running on Tahawus following a large world update. A stale /run/apache2.pid prevented normal service restart.
+
+Removal of the stale PID file and restart of Apache restored service. Subsequent curl tests confirmed successful TLS certificate validation and complete retrieval of the 960813-byte Packages index over both IPv4 and IPv6.
+
+After service restoration, jping continued to exhibit the following discrepancies:
+
+    Backend     IPv4       IPv6
+    netcat      Down       Down
+    nmap        Down       Up
+    socat       Up         Up
+    curl        Success    Success
+
+Direct netcat and nmap commands succeeded.
+
+Test environment:
+    Client: nuthuvia
+    Server: Tahawus.brendler
+    IPv4: 192.168.62.179
+    IPv6: fd62:6262:6262:0:4463:94c7:f7ad:d7a4
+    Test ports: TCP 22 and 443
+    joetoolkit: 1.0.27
+    nmap: 7.991
+    openbsd-netcat: 1.219_p1
+
+Recommended common regression qualification:
+- Both supported Gentoo netcat implementations.
+- IPv4 and IPv6.
+- Hostname and numeric-address targets.
+- RESOLVE and no-RESOLVE operation.
+- Associative and non-associative target handling.
+- FAST and ENRICHED modes.
+- Serial and parallel execution.
+- Root and ordinary user execution.
+- Open, closed, filtered, timed-out and unverified port states.
+- Unsupported options and backend execution failures.
+- Integer and fractional timing parameters.
+- Correct individual results and aggregate counts.
+- No regressions in the other jping backends.
+- bash -n and validate_scripts/ShellCheck qualification.
+
+Recommended development sequence:
+    1. Confirm isolated nmap empty-argument behavior.
+    2. Correct jping-001 and jping-002.
+    3. Correct jping-003.
+    4. Correct jping-004.
+    5. Correct jping-005.
+    6. Address jping-006 and jping-007 together.
+    7. Complete regression qualification and prepare corrective release.
+
+Conversation reference for resuming investigation with ChatGPT:
+
+    Date: 2026-12-13
+    Subject: Tahawus binhost inaccessible following Apache rebuild;
+             subsequent jping-1.0.27 netcat and nmap false negatives.
+
+    Initial message contains:
+        nuthuvia ~ # jus -3ZgkeH
+        [tahawus] Error fetching binhost package info
+        [Errno 111] Connection refused
+
+    Subsequent messages contain:
+        Apache OpenRC crashed status and recovery.
+        IPv4 and IPv6 curl verification.
+        Direct nmap and OpenBSD netcat comparison tests.
+        Attached complete jping source.
+        Source audit and recommended corrections.
+        Draft BUG_tracker entries jping-001 through jping-007.
+
+    Attachment: jping
+
+    Suggested ChatGPT context recovery request:
+
+        We are addressing joetoolkit BUG_tracker entries jping-001
+        through jping-007. Please retrieve our December 13, 2026
+        conversation concerning the Tahawus Apache/binhost outage
+        and subsequent jping-1.0.27 netcat and nmap backend
+        false negatives. Review the supplied diagnostic evidence,
+        source audit and recommendations before proposing changes
+        to the current jping source.
+
+    Conversation URL: [maintainer to insert URL of original ChatGPT conversation]
+
+Source line numbers in these entries refer to the jping source supplied during that investigation, not necessarily to subsequent repository revisions.
+
+Apache outage investigation is considered concluded for present purposes and is not part of the jping corrective maintenance scope.

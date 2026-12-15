@@ -60,8 +60,10 @@ CONTEXT_ENABLED=$FALSE  # optional ShellCheck-only lint context
 context_explicit=''
 # Physical invocation directory; upper boundary for ancestor discovery.
 CONTEXT_ROOT=$(pwd -P) || die 'cannot resolve invocation PWD'
-# Accumulate context-check failures so later successful files cannot mask them.
-context_exit_status=0
+
+# accumulate failures so later successful files cannot mask them
+FLAGGED=$FALSE
+
 # Per-target context_file is resolved inside the checking loop:
 #   -C=FILE : use the context_explicit pathname (no automatic discovery).
 #   -C      : search from each target's directory upward through CONTEXT_ROOT.
@@ -327,7 +329,8 @@ choose_checker() {
     esac
     j_msg "-${debug}" -p "executable: $executable"
     # cause return to be non-zero if this failed to set (or system doesnt have) the executable
-    [ -n "$executable" ] && [ -x "$executable" ]
+    if [[ -z "$executable" || ! -x "$executable" ]]; then return 2; fi
+    return 0
 }
 
 # Walk from the checked file's physical parent toward the invocation PWD.
@@ -373,13 +376,19 @@ run_context_shellcheck() # Lint target with an additional static-only context
 {
     local checked_file=$1 context_file=$2 dialect=$3
     local target_abs context_abs
-    target_abs=$(cd -- "$(dirname -- "$checked_file")" && printf '%s/%s' "$(pwd -P)" "$(basename -- "$checked_file")") || return 2
-    context_abs=$(cd -- "$(dirname -- "$context_file")" && printf '%s/%s' "$(pwd -P)" "$(basename -- "$context_file")") || return 2
+    target_abs=$(
+        cd -- "$(dirname -- "$checked_file")" &&
+            printf '%s/%s' "$(pwd -P)" "$(basename -- "$checked_file")"
+    ) || return 2
+    context_abs=$(
+        cd -- "$(dirname -- "$context_file")" &&
+            printf '%s/%s' "$(pwd -P)" "$(basename -- "$context_file")"
+    ) || return 2
     {
         printf '#!/bin/sh\n'
         printf '. %q\n' "$context_abs"
         printf '. %q\n' "$target_abs"
-    } | shellcheck -x -s "$dialect" -P "$CONTEXT_ROOT" -
+    } | shellcheck -a -x -s "$dialect" -P "$CONTEXT_ROOT" -
 }
 # @usage run_context_shellcheck TARGET CONTEXT SHELL_DIALECT
 # @ret ShellCheck status; files are parsed but never sourced by a shell.
@@ -498,8 +507,8 @@ for x in "${target_array[@]}" ; do
     IFS= read -r shebang_line < "$x"
     candidate="${shebang_line:0:3}"
 
-    # With explicit context mode, a shebang-less source is treated as Bash;
-    # otherwise retain the original shebang-based checker selection.
+    # with explicit context mode, a shebang-less source is treated as Bash;
+    # otherwise retain the original shebang-based checker selection
     if [[ $candidate != "$shebang" ]]; then
         if [ "$CONTEXT_ENABLED" ] && [[ ! -d $target ]]; then
             shebang_line='#!/bin/bash'
@@ -509,31 +518,51 @@ for x in "${target_array[@]}" ; do
         fi
     fi
 
-    # call choose_checker;warn and skip if shebang is invalid
-    if ! choose_checker "$shebang_line"; then
-        j_msg "-${debug}" -p "Invalid shebang_line [$shebang_line]; skipping file [$x]"
-        continue
-    fi
+    # call choose_checker
+    choose_checker "$shebang_line"; result=$?
+    # error if invalid; skip if no shebang
+    case "$result" in
+        0)  ;;
+        1)
+            # files with NO shebang dont get this far - so this is unsupported
+            j_msg "-${warn}" -p "Unsupported shebang_line [$shebang_line]; skipping file [$x]"
+            continue
+            ;;
+        2)
+            j_msg "-${err}" -p "Required checker unavailable for file [$x]"
+            FLAGGED=$TRUE
+            continue
+            ;;
+        *)
+            j_msg "-${err}" -p "Unexpected choose_checker result [$result] for file [$x]"
+            FLAGGED=$TRUE
+            continue
+            ;;
+    esac
 
-
-    # A context affects ShellCheck shell targets only; Python/Perl retain their
-    # native checkers. Determine the dialect from the already-selected -s flag.
+    # a sourced context affects ShellCheck shell targets only;
+    # python/perl keep their native checkers;
+    # determine the dialect from the -s option flag
     context_dialect=''; context_file=''
     if [ "$CONTEXT_ENABLED" ] && [[ $executable == "$(command -v shellcheck)" ]]; then
-        for (( context_i=0; context_i<${#arguments[@]}; context_i++ )); do
-            if [[ ${arguments[$context_i]} == -s ]]; then
-                context_dialect=${arguments[$((context_i + 1))]}
+        for (( _i=0; _i<${#arguments[@]}; _i++ )); do
+            if [[ ${arguments[$_i]} == -s ]]; then
+                # dialect is the parameter following -s (e.g. -s bash)
+                context_dialect=${arguments[$((_i + 1))]}
                 break
             fi
         done
         if ! context_file=$(find_shellcheck_context "$x"); then
-            # it is not pseudo-boolean, but if context_explicit is populated then alert on fail to assign context_file
+            # it is not pseudo-boolean, but if context_explicit is populated then
+            # alert on fail to assign context_file
             if [ "$context_explicit" ]; then
                 j_msg "-${err}" -p "ShellCheck context is missing or unreadable [$context_explicit]"
             else
                 j_msg "-${err}" -p "No script_header_joetoo.shellcheck_filtered_stub found for [$x] within [$CONTEXT_ROOT]"
             fi
-            context_exit_status=1
+            # in contextual lint mode missing context and ShellCheck errors must make the
+            # overall command fail, rather than only printing an error line
+            FLAGGED=$TRUE
             continue
         fi
         j_msg "-${debug}" -p "ShellCheck context for [$x]: [$context_file]"
@@ -542,7 +571,6 @@ for x in "${target_array[@]}" ; do
     [ ! "$COMPACT" ] && {
         echo; echo -e "${title_clr}${x}${Boff}";
         echo -e "${line_clr}$(repeat '-' ${#x})${Boff}" ; }
-
 
     # add optional debug info
     j_msg "-${debug}" -p "executable: $executable"
@@ -562,7 +590,7 @@ for x in "${target_array[@]}" ; do
             time run_selected_check 2>&1 | grep -v 'syntax OK'
             if [ "${PIPESTATUS[0]}" -ne 0 ] ; then
                 j_msg "-${err}" -m "$x failed syntax check"
-                [ "$CONTEXT_ENABLED" ] && context_exit_status=1
+                FLAGGED=$TRUE
             fi
             unset TIMEFORMAT
         else
@@ -570,9 +598,9 @@ for x in "${target_array[@]}" ; do
             # Note: use bash PIPESTATUS array to get exit status of the command, not the grep
             run_selected_check 2>&1 | grep -v 'syntax OK'
             if [ "${PIPESTATUS[0]}" -ne 0 ] ; then
-                 j_msg "-${err}" -m "$x failed syntax check"
+                j_msg "-${err}" -m "$x failed syntax check"
+                FLAGGED=$TRUE
             fi
-                 [ "$CONTEXT_ENABLED" ] && context_exit_status=1
         fi
     else
         # idx_* globals are generated by script_header_joetoo from the emoji registry
@@ -586,16 +614,15 @@ for x in "${target_array[@]}" ; do
             time run_selected_check 2>&1 | grep -v 'syntax OK'
             result="${PIPESTATUS[0]}"
             unset TIMEFORMAT
-            if [ "$CONTEXT_ENABLED" ] && (( result != 0 )); then context_exit_status=1; fi
         else
             j_msg "-${debug}" -p "full command: [time $executable ${arguments[*]} $x]"
             j_msg "-${notice}" -mp -M "$idx_magnifying_glass_right" "checking $x ..."
             run_selected_check 2>&1 | grep -v 'syntax OK'
             result="${PIPESTATUS[0]}"
         fi
-            if [ "$CONTEXT_ENABLED" ] && (( result != 0 )); then context_exit_status=1; fi
         j_msg "-${notice}" -p -n "done; result:"
-        handle_result "$result" "Ok $bin_check_mark_button" "errors $bin_cross_mark" "$notice"
+        handle_result "$result" "Ok $bin_check_mark_button" "errors $bin_cross_mark" "$notice" ||
+            FLAGGED=$TRUE
     fi
 done   # for each file
 
@@ -610,6 +637,6 @@ if [ "$TIMERS" ] ; then
     msg="${BYon}$PN complete. ${BCon}Total elapsed time (DD:HH:MM:SS:mmm): ${BBon}[${BMon}$elapsed_time${BBon}]${Boff}"
     j_msg "-${notice}" -p "$msg"
 fi
-# In contextual lint mode missing context and ShellCheck errors must make the
-# overall command fail, rather than only printing an error line.
-if [ "$CONTEXT_ENABLED" ]; then exit "$context_exit_status"; fi
+
+[ "$FLAGGED" ] && exit 1
+exit 0
