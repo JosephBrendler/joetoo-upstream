@@ -894,6 +894,70 @@ managed-close response decode sites; other decode and native authorization
 bounds remain unchanged. This is a report capacity correction, not broader
 close authority.
 
+### CLI and application diagnostics (V1 0.1.4 candidate)
+
+The ordinary-user CLI uses the existing `script_header_joetoo` `j_msg`
+logging policy; `LOGGING`, `logFile`, `loglevel` and `verbosity` are operator
+settings, not new broker state. The default CLI log and separate shared
+Konsole/Dolphin/VNC application log are user-private, append-only files
+beneath the absolute XDG state base (otherwise `$HOME/.local/state`). The
+existing configuration order selects overrides; `-v`/`-q` still adjust
+terminal verbosity independently of loglevel. Help/version and early
+configuration/argument diagnostics do not initialize logging. No sudo,
+interactive repair or automatic rotation is introduced.
+
+Only the launched graphical application's inherited stdout/stderr are
+redirected. Konsole's interactive shell retains its own PTY; the actual
+child PID, launch lock FD 9 closure, and broker correlation are unchanged.
+The VNC frontend opens the application log and passes standard output/error
+to the existing worker and viewer; its JSON stdout and transient status,
+SSH tunnel and cleanup ownership remain separate. Existing RDP per-mission
+logs are unchanged. If a log cannot be prepared/opened, report the problem
+and preserve ordinary operation (generic terminal output or VNC DEVNULL).
+File permissions and handling limits are in the
+[configuration reference](docs/configuration-reference.md#cli-and-application-logging).
+No display-event correction or Qt message filtering is implied.
+
+### Structured responses and placement verification (V1 0.1.4)
+
+For structured optional-move request IDs and managed snapshot export, keep
+qdbus6 stdout separate from stderr and retain command status. Validate the
+request ID before dispatch/polling; never retry or dispatch on an invalid
+submission. Nonfatal move diagnostics remain distinct from response data.
+Successful snapshot export with diagnostics produces a sanitized warning via
+`j_msg`; private diagnostic text is not published. Preserve existing refusal,
+last-good snapshot, identity and authorization contracts.
+
+Requested floating frame confirmation accepts an inclusive absolute
+one-logical-pixel difference for each requested x, y, width or height.
+Require finite valid frame values and preserve the actual observed fractions;
+no rounding or extra retry/deadline extension. Identity, observation source,
+desktop/sticky state, managed ownership and omitted-field preservation remain
+exact under their existing contracts. This tolerance is not general geometry
+normalization or multi-output support. Report successful placement identity
+and available before/after detail separately at result severity; unfamiliar
+broker response formats retain their text. AAR completion precedes result
+detail. Local viewer outcome is not remote authentication/usability.
+See [corrective native evidence](task_v1_0.1.4/native-corrective-acceptance-evidence-2026-12-15.md).
+
+### Inotify launch-resource advisory (V1 0.1.4)
+
+Before launch confirmation and each individual launch attempt, the
+ordinary-user resource helper attempts an empty inotify instance with
+close-on-exec, closes the descriptor immediately and adds no watches.
+Healthy results are silent; the launch orchestrator deduplicates identical
+warnings per invocation using existing `j_msg` severity and log settings.
+The probe is point-in-time evidence, not a reservation, and never vetoes
+launch. EMFILE requires distinguishing probable user instance exhaustion
+from process FD exhaustion or ambiguous allocation failure. Other resource
+errors and unavailable probes do not imply an inotify limit increase.
+When appropriate, report the validated current kernel instance limit and a
+bounded doubled suggestion with administrator-only temporary/persistent
+configuration advice. No automatic sysctl change, privileges, monitoring,
+new state in recipes or broker, or dry-run/snapshot probe is introduced.
+See [configuration reference](docs/configuration-reference.md#inotify-launch-resource-advisory)
+and [M05 evidence](task_v1_0.1.4/m05-resource-advisory-evidence-2026-12-15.md).
+
 ## 12. Version 2 Considerations
 
 These explicitly deferred or exploratory changes are not Version 1 requirements,
@@ -1068,12 +1132,15 @@ not authorize V2 implementation or relax the existing safety contracts.
   affected comparisons and establish tightly bounded numeric-precision handling
   with positive and negative tests. Preserve exact UUID/desktop/identity and
   genuine mismatch rejection; do not merely lengthen the timeout or accept
-  broad pixel rounding/tolerance.
+  broad pixel rounding/tolerance. The later V1 0.1.4 M03 correction
+  establishes the bounded requested-frame contract above; see
+  [gmki91 native acceptance](task_v1_0.1.4/native-corrective-acceptance-evidence-2026-12-15.md).
 - **OpenRC/broker startup readiness:** immediate `RegistryStatus` can fail
   after OpenRC reports started, while subsequent operations succeed. Separate
   service-started and broker-ready semantics; evaluate bounded readiness
-  reporting/waiting without weakening owner or recovery checks. Cause and
-  duration of the observed transient gap remain unmeasured.
+  reporting/waiting without weakening owner or recovery checks. The 0.1.3
+  installed evidence below includes a measured polling observation; the
+  underlying cause and exact elapsed readiness latency remain unproved.
 - **SDL registration diagnostic lifecycle:** `/tmp/joetoo-sdl-registration-*`
   holds registration/backend diagnostic evidence separate from the XDG-runtime
   RDP mission directories. Correction E does not prune these directories.
@@ -1085,6 +1152,45 @@ not an established product defect. The protected `/proc/PID/exe` compatibility
 WARN remains accepted when the other version evidence agrees; executable
 freshness is not independently proved and kernel protections remain intact.
 
+### Accepted 0.1.3 residual findings (targeted follow-up, not V1 release blockers)
+
+The maintainer accepted 0.1.3 and ended installed native qualification on
+2026-12-12. See [installed production acceptance](archive/task_v1_0.1.3/installed-production-acceptance-evidence-2026-12-12.md).
+The following observations inform possible V2 work; they do not authorize
+implementation, change the existing safety contracts, or require another
+V1 testing round.
+
+- **Readiness:** native X11 recovery on slim2 was ready on the seventh 50 ms
+  RegistryStatus probe (300 ms accumulated polling sleep; query time is
+  additional). Require recovery ready and synchronized inventory in native
+  test procedures, rather than fixed delays. Evaluate production readiness
+  reporting separately if warranted.
+- **Active-window sequencing:** individual native-X11 optional moves passed
+  with verified geometry. An immediate chain following a cross-desktop move
+  reported missing/stale active targets while controller focus was off-desktop.
+  `-m` is an active-window operation, not a persistent handle to the invoking
+  terminal. Select the intended active window on its destination desktop
+  before a dependent command. Consider clearer diagnostics and explicit
+  target-selection semantics for V2; no root-cause proof of a regression.
+- **Native-X11 managed-close dispatch:** one of 15 targets reported
+  `native_dispatch_failed` (helper exit 4, no valid receipt). The remaining
+  14 were verified and retired; the failed target remained present and
+  reserved. Restore refused the slot conflict, a targeted subsequent sweep
+  verified removal, and a later complete 15-target sweep succeeded.
+  Record the transient as a residual observation, not a proven cause or a
+  change to the requirement for authenticated, verified retirement. Preserve
+  conservative retention and never replace it with forced cleanup.
+- **Geometry and performance:** preserve per-account geometry on the
+  1920x1080 and 1366x768 tested displays. Percentages alone do not guarantee
+  identical decoration, work-area, or minimum pixel exposure behavior.
+  Evaluate real visibility/hit targets, geometry policy and intrinsically
+  more efficient identity correlation and serialized placement from measured
+  evidence. No V1 default geometry or polling policy change is implied.
+- **Diagnostics:** preserve the protected executable-freshness WARN and the
+  distinction between verified local placement and remote usability.
+  The observed KIO owner diagnostic did not prevent the restored placement;
+  no cause is established.
+
 ### Project-wide terminology consistency (Version 2)
 
 Apply the glossary in §4 across implementation comments, user and developer
@@ -1094,6 +1200,19 @@ inventory, recovery, restore and configuration/profile. Separate editorial
 corrections from public API, configuration and internal identifier changes;
 preserve compatibility and historical evidence. No blanket rename or new
 interface is required for Version 1.
+
+### Unified logging and diagnostic retention (Version 2)
+
+Evaluate centralized logging across the CLI, broker, launch workers and
+managed applications, including `logger` with the host syslog service (no
+systemd dependency). Preserve `j_msg` severity, verbosity and loglevel
+semantics; keep application diagnostics separate from machine-readable IPC
+responses and interactive terminal contents. Consider timestamps, component
+and request/mission correlation, private storage, rotation, bounded retention
+and sensitive connection-data handling. Assess the existing per-mission and
+shared V1 logs before adopting a common mechanism. Do not make log delivery
+a prerequisite for child lifetime, registration, placement or cleanup.
+This is a deferred design question, not authority for a V1 redesign.
 
 ### Open Version 2 decisions (maintainer)
 
@@ -1125,6 +1244,17 @@ The curated source distribution and the installed Gentoo package are distinct
 artifacts. The [MANIFEST](MANIFEST) is the source-to-source allowlist; it is
 not the installed-file inventory. Development plans, task evidence, fixtures,
 POCs and development tools are not production runtime dependencies.
+The 0.1.4 maintenance workflow selects explicit checkout or installed paths
+through the packaged OpenRC user service and account override; it does not
+deploy another POC copy. Resident-generation preservation is required for
+a live managed registry. A changed or unproved resident is not silently
+reloaded over existing managed records.
+
+The optional D-Bus command-reference source `tools/joetoo-kwin-dbus-tools`
+is a diagnostic delivery candidate, not a runtime dependency. Proposed
+default-off local USE flag `debug-tools` installs the prefixed command in
+`/usr/bin`; source and installed mapping remain separate. It prints
+read-only examples, not automatic D-Bus mutations or service operations.
 
 The Gentoo ebuild owns source-to-installed-file mapping, dependencies, native
 plugin variants, system configuration protection, OpenRC lifecycle and licensing.
