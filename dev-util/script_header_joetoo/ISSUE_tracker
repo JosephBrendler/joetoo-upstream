@@ -1,0 +1,48 @@
+# script_header_joetoo — Issue tracker
+
+Record open, deferred and resolved maintenance issues. An issue recorded here is not necessarily a confirmed defect.
+
+## SHJ-001 — Investigate descriptive emission failure propagation in handle_result()
+
+**Status:** OPEN — investigation deferred  
+**Classification:** Suspected reporting defect  
+**Recorded:** 2026-12-05  
+**Component:** `script_header_joetoo`, `handle_result()`, `emit()`, `right_status()`
+
+### Source observation
+
+The implementation of `handle_result()` includes:
+
+```bash
+[ ! -z "$_hr_msg" ] && emit "$_hr_bitmask" "$_hr_msg"
+
+right_status "$_hr_status" "$_hr_lvl"; hr_ret=$?
+```
+
+The function subsequently returns `hr_ret`, representing the status returned by `right_status()`.
+
+The return status of the preceding descriptive-text `emit()` invocation is not explicitly retained.
+
+### Suspected failure mode
+
+If the descriptive-text emission can fail and return control to `handle_result()`, and the subsequent `right_status()` invocation succeeds, the original emission failure may be masked.
+
+This is a source-review observation, not a reproduced defect. Whether `emit()` can return unsuccessfully in this context without terminating execution remains to be established.
+
+### Expected behavior
+
+An actual reporting-system failure should be represented in the returned reporting bitmask, independently of the success or failure of the surveilled action.
+
+### Next action
+
+- Inspect the actual `emit()` implementation and all relevant failure paths.
+- Establish whether an unsuccessful descriptive emission can return control to `handle_result()`.
+- Exercise successful action/reporting, action-only failure, reporting-only failure and combined failure.
+- If the suspected defect is confirmed, determine the appropriate reporting-bitmask treatment and correct it without breaking existing callers.
+- Update the framework documentation and relevant AAR skill if necessary.
+
+### Disposition
+
+Deferred independently of joetoo-kwin Step 1.9 source-release preparation. Not currently a release blocker for joetoo-kwin.
+
+Discovered during the December 2026 refactoring of `tools/joetoo-kwin-stage-upstream` in `joetoo-ai/workspace/projects/joetoo-kwin`.

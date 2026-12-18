@@ -1,6 +1,8 @@
 # list of package-relative file pathnames in which there should NOT be a copyright statement
 ./COPYRIGHT.exceptions
 ./LICENSES.package
+./ISSUE_tracker
+./BUG_tracker
 # exception for ui_asset_compiler which will error on "multiple copyright lines" because it has to write them
 ./tools/ui_asset_compiler
 # these are reference data files with copyright documented in collocated ReadMe files 

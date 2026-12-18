@@ -42,7 +42,8 @@ if ! [ "${JOETOO_FORCE_RELOAD:-${FALSE}}" ]; then
   # use command -v to check for function defined by header (more portable/faster POSIX than using type)
   if command -v emit >/dev/null 2>&1; then return; fi
   # secondary guard against recursive or excessive sourcing of this header file
-  [ "$JOETOO_ENVIRONMENT_ALREADY_SOURCED" ] && return
+  # - causes unset to expand to empty (guarding against use under set -u)
+  [ "${JOETOO_ENVIRONMENT_ALREADY_SOURCED-}" ] && return
 fi
 
  # if here, past the guards, sourcing is underway, set this false
@@ -3820,14 +3821,14 @@ j_msg() # (POSIX) universal messaging entry point
 
   # standard mask  (sm) is for short messages (sm) only
   _jm_sm_base=$(( STDOUT | INTERPRET | PREFIX | PREFIX_BOLD | CONDITIONAL | NEWLINE
-               | PREMOJI | ( "$notice" << SEVERITY_OFFSET ) ))
+               | PREMOJI | ( notice << SEVERITY_OFFSET ) ))
   # long messages cannot go to emit for screen print (use smart_wrap_n for that)
   # so the long message (lm) bitmast does NOT use STDERR or STDOUT destinations
   # and the three-step process used to print long messages starts with using
   # emit to send a prefix to both screen and log, so the second step, where the
   # lm bitmask is used, does NOT include PREFIX/BOLD/COLOR, also b/c it is for the
   # log only,the lm bitmask does NOT include INTERPRET (logs are sanitized)
-  _jm_lm_bitmask=$(( CONDITIONAL | ( "$notice" << SEVERITY_OFFSET ) ))
+  _jm_lm_bitmask=$(( CONDITIONAL | ( notice << SEVERITY_OFFSET ) ))
 
   # apply environment for logging to set default state of timestamp, but CLI can override
   LOGGING="${LOGGING:-}"
