@@ -1302,7 +1302,7 @@ EL() # (ANSI) Erase line
 HVP() # (ANSI) move cursor to position row=$1, col=$2 (both default to 1 if omitted)
 { _row="${1:-1}"; _col="${2:-1}"; if isint "$_row" && isint "$_col"; then
     printf '%b' "${CSI}${_row};${_col}f" ; unset -v _row _col; return 0;
-  else unset -v _row _col; return 1; fi }
+  else unset -v _row _col; return 1; fi; }
 # @usage HVP [row] [col]
 # @args $1: Row (default 1); $2: Column (default 1)
 # @ret 0 if moved; 1 if args are not integers
@@ -1311,7 +1311,7 @@ HVP() # (ANSI) move cursor to position row=$1, col=$2 (both default to 1 if omit
 CUP() # (ANSI) move cursor to position row=$1, col=$2 (both default to 1 if omitted)
 { _row="${1:-1}"; _col="${2:-1}"; if isint "$_row" && isint "$_col"; then
     printf '%b' "${CSI}${_row};${_col}H" ; unset -v _row _col; return 0;
-  else unset -v _row _col; return 1; fi }
+  else unset -v _row _col; return 1; fi; }
 # @usage CUP [row] [col]
 # @args $1: Row (default 1); $2: Column (default 1)
 # @ret 0 if moved; 1 if args are not integers
@@ -1334,13 +1334,18 @@ CUD() # (ANSI) Move the cursor down ($1 cells)
 # @args $1: Number of cells to move (default 1)
 # @ret 0 if moved; 1 if arg is not an integer
 
-CUF() # (ANSI) Move the cursor fwd/right ($1 cells)
-{ _reps="${1:-1}"; if isint "$_reps"; then
-     printf '%b' "${CSI}${_reps}C" ; unset -v _reps; return 0;
-  else unset -v _reps; return 1; fi; }
-# @usage CUF [count]
-# @args $1: Number of cells to move (default 1)
-# @ret 0 if moved; 1 if arg is not an integer
+CUF() # (ANSI) Move the cursor fwd/right ($1 cells) and preserve write status
+{ # keep the header's default count and integer validation. Use this
+  # invocation's $1 directly so no variable needs cleanup
+  if ! isint "${1:-1}"; then return 1; fi
+  # CSI starts the control sequence and C selects forward movement
+  # leave printf last so the function returns its exit status unchanged
+  printf '%b' "${CSI}${1:-1}C" ; }
+# @usage CUF [COUNT]
+# @args 1: Number of cells to move (default 1)
+# @ret 1 for invalid input, otherwise the status of printf
+# @deps isint, printf
+# @note A successful write cannot confirm the terminal moved the cursor
 
 CUB() # (ANSI) Move the cursor back/left ($1 cells)
 { _reps="${1:-1}"; if isint "$_reps"; then
