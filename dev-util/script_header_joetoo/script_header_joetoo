@@ -368,18 +368,18 @@ is_utf8_terminal()   # (POSIX) return 0 if terminal can print utf-8, 1 otherwise
   return "$iut_ret"
 }
 # @usage is_utf8_terminal
-# @ret 0 if terminal is likely UTF‑8 capable, 1 otherwise
+# @ret 0 if terminal is likely UTF-8 capable, 1 otherwise
 # @vars TERM LC_ALL LC_CTYPE LANG STY SSH_TTY SSH_CLIENT DISPLAY WAYLAND_DISPLAY
 # @deps j_msg tty ps pstree ls awk sed cut grep
 # @rule return 1 immediately for hardware consoles (/dev/ttyN) or TERM=linux
 # @rule do not strip screen./tmux. prefixes from TERM
-# @rule uses multi‑tier scoring model to infer capability from environment evidence
+# @rule uses multi-tier scoring model to infer capability from environment evidence
 # @append and assess confidence in unicode capability; net positive score returns 0
 # @rule in screen (STY), map backend PID via /proc FD to find frontend PTY
 # @append then check frontend process ancestry for sshd to verify remote transport
 # @note screen destroys outer terminal identity, so capability must be inferred
 # @note SSH_* variables are only present for regular user
-# @note STY‑based process‑tree analysis provides best‑effort detection of SSH attachment
+# @note STY-based process-tree analysis provides best-effort detection of SSH attachment
 # @note +6 SSH score vs -5 screen.linux score allows LANG to be tie-breaker in screen
 # @warn terminal capability inference is probabilistic; user override may still be needed
 # @note mandatory for foundational logic setting UNICODE_CAPABLE global
@@ -2229,7 +2229,7 @@ utf8_string_width() # (POSIX) compute display width of a UTF-8 string
 # @rule  tier 1: single ASCII byte fast-path (width=1; drop byte; continue)
 # @rule  tier 3: inline UTF-8 decode and width rules (no utf8_char_width call)
 # @rule  tier 5: precomputed width table for known box-drawing and emoji
-# @rule  Zero-width: combining marks U+0300–U+036F, VS-16 (U+FE0F), ZWJ (U+200D)
+# @rule  Zero-width: combining marks U+0300 - U+036F, VS-16 (U+FE0F), ZWJ (U+200D)
 # @rule  Wide: selected emoji and symbol ranges treated as width 2
 # @rule  Default width = 1 for all other decoded codepoints
 # @note  Uses minimal UTF-8 decode; invalid sequences are treated as width 1
@@ -4255,7 +4255,7 @@ bremojis2() # (POSIX) use emoji()/uecho() to display chars $@ in brackets
  }
 # @usage bremojis2 <hex_codepoint> [hex_codepoint2 ...]
 # @args $@: sequence of hex codepoints
-# @ret emits padded bracketed sequence (e.g., [ 🐧🚀 ]) to stdout
+# @ret emits padded bracketed sequence of emojis (e.g., [ 🐧🚀 ]) to stdout
 # @rule aggregates all octal escapes into a single variable for one printf call
 # @note high-performance alternative to bremojis via I/O reduction
 # @deps emit_utf8_from_hex, printf
@@ -4382,7 +4382,7 @@ die() # (POSIX) display reason with j_msg "-${err}" and exit/return with status 
   _die_status="${2:-}"  # optional passed exit status of dying function (append if not null)
   if [ ! -z "$_die_status" ]; then _die_msg="${_die_msg} Exit Status: [${_die_status}]"; fi
   j_msg "-${err}" "${BRon}FATAL: ${_die_msg}${Boff}"  # output the fatal error message
-  # run cleanup hooks (silent, failure‑tolerant)
+  # run cleanup hooks (silent, failure-tolerant)
   for _die_hook in $_CLEANUP_HOOKS ; do "$_die_hook" >/dev/null 2>&1 ; done
   unset -v _die_msg _die_status _die_hook; SCU  # (re)show cursor in case it was hidden when die was called
   case "$-" in       # use the $- (current shell flags/options)
@@ -4400,7 +4400,7 @@ die() # (POSIX) display reason with j_msg "-${err}" and exit/return with status 
 leave() # (POSIX) display reason with j_msg "-${notice}" and exit/return with status 0
 { _lv_msg="${1:-"normal exit"}"
   j_msg "-${notice}" -p "${BYon}Leaving: ${Boff}${_lv_msg}${Boff}"
-  # run cleanup hooks (silent, failure‑tolerant)
+  # run cleanup hooks (silent, failure-tolerant)
   for _lv_hook in $_CLEANUP_HOOKS ; do "$_lv_hook" >/dev/null 2>&1 ; done
   unset -v _lv_msg _lv_hook; SCU  # (re)show cursor in case it was hidden when die was called
   case "$-" in       # use the $- (current shell flags/options)
