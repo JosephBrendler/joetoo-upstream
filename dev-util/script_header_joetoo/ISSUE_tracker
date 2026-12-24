@@ -4,7 +4,7 @@ Record open, deferred and resolved maintenance issues. An issue recorded here is
 
 ## SHJ-001 — Investigate descriptive emission failure propagation in handle_result()
 
-**Status:** OPEN — investigation deferred  
+**Status:** RESOLVED 2026-12-24 — see final disposition  
 **Classification:** Suspected reporting defect  
 **Recorded:** 2026-12-05  
 **Component:** `script_header_joetoo`, `handle_result()`, `emit()`, `right_status()`
@@ -68,7 +68,7 @@ propagation through handle_result() and j_aar().
 The j_msg() long-message path also requires review for preservation
 of intermediate emission failures.
 
-Status: OPEN — corrective implementation and qualification in progress.
+Status: RESOLVED — qualified in AAR Step 9E.5; upstream commit 3d624c0c.
 
 ## SHJ-002 — Introduce structural metadata for header sections and subsections
 
@@ -480,3 +480,45 @@ Additional native evidence: demonstrate_header, messaging and
 logging demonstration, 2026-12-24.
 
 
+## SHJ-007 — Record or guard the emit() dependency on pipefail
+
+**Status:** OPEN — deferred to modernization
+**Classification:** Shell portability
+**Recorded:** 2026-12-24
+**Component:** script_header_joetoo, emit()
+
+emit() runs `set -o pipefail` inside its subshell. Under dash 0.5.12
+(tested in an AI sandbox) the subshell exits and the message is lost.
+Current hosts gmki91, q552u01, nuthuvia and raspiubuntu401 report support.
+
+Next action: state a minimum shell requirement or add a guarded fallback,
+and confirm BusyBox support in the initramfs.
+
+## SHJ-008 — Remove test text from summarize_header() metadata
+
+**Status:** OPEN — deferred cleanup
+**Classification:** Documentation
+**Recorded:** 2026-12-24
+**Component:** script_header_joetoo, summarize_header()
+
+Its @append and @rule tags still contain test sentences.
+
+## SHJ-009 — Audit CUF callers for nonzero returns
+
+**Status:** OPEN — audit not found in AAR records
+**Classification:** Caller compatibility
+**Recorded:** 2026-12-24
+**Component:** script_header_joetoo, CUF()
+
+The AAR contract calls for auditing callers that assume valid input always
+returns zero. CUF can now return a printf write failure.
+
+## SHJ-010 — Note the mksh long-message limit
+
+**Status:** OPEN — documented limitation
+**Classification:** Shell portability
+**Recorded:** 2026-12-24
+**Component:** script_header_joetoo, emit()
+
+In Step 9E.5, mksh returned mask 8 for a 160,000-byte log message because
+of the external printf argument limit. 100,000 bytes passed.
