@@ -3,6 +3,7 @@
 ./LICENSES.package
 ./ISSUE_tracker
 ./BUG_tracker
+./script_header_joetoo.shellcheck_filtered_stub
 # exception for ui_asset_compiler which will error on "multiple copyright lines" because it has to write them
 ./tools/ui_asset_compiler
 # these are reference data files with copyright documented in collocated ReadMe files 
@@ -39,3 +40,6 @@
 ./script_header_joetoo_ssh
 # script_header_joetoo/tools/shellcheck_stub_compiler] contains multiple joetoo copyright statements
 ./tools/shellcheck_stub_compiler
+# j_aar documentation
+./doc/j_aar-manual.pdf
+./doc/j_aar-execution-flow.png

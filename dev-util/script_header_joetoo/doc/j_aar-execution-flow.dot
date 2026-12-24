@@ -1,3 +1,5 @@
+// Copyright 2026 Joseph Brendler
+// SPDX-License-Identifier: GPL-3.0-or-later
 digraph j_aar {
   graph [rankdir=TB, fontname="DejaVu Sans", nodesep=0.35, ranksep=0.38, dpi=160];
   node  [shape=box, style="rounded,filled", fillcolor="#eaf3ff", color="#4a78b5", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.07"];

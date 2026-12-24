@@ -2,6 +2,7 @@
 title: "Joetoo Announce, Act, Report (AAR)"
 subtitle: "Developer manual for script_header_joetoo (release candidate)"
 ---
+<!-- Copyright 2026 Joseph Brendler; SPDX-License-Identifier: GPL-3.0-or-later -->
 
 # 1. Introduction
 
