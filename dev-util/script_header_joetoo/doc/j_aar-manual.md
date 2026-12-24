@@ -339,7 +339,8 @@ handle_result "$rc" || :
 - The candidate was qualified on eight native shell invocations: sh, Bash
   POSIX mode, BusyBox ash, dash, ksh, mksh, yash and zsh in sh emulation.
 - **The shell must support `set -o pipefail`.** Older dash releases do not;
-  dash 0.5.12 fails with "Illegal option" and reports emission failures.
+  under dash 0.5.12 the shell prints "Illegal option" and the message is lost,
+  both on screen and in the log.
 - AAR is synchronous and assumes actions and dependencies return normally.
 - A successful write does not prove that a terminal displayed a glyph.
 - `j_msg` does not aggregate every failure across multiple `emit` calls.

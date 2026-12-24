@@ -92,6 +92,10 @@ script_header_joetoo
                 * joetoo_cli_example() - template for app with complex interactive sequence
                 * joetoo_cli_example_mini() - template for app with simple script action
 
+    Announce, Act, Report (AAR): j_aar(), handle_result(), right_status() and
+        decode_right_status(). See the AAR manual, j_aar-manual.md or j_aar-manual.pdf,
+        installed in /usr/share/doc/${PF}/
+
 script_header_joetoo_extended
     Modern shell (Bash) functions that are NOT POSIX compliant but are much more capable, safe, and elegant
         relative to POSIX alternatives
