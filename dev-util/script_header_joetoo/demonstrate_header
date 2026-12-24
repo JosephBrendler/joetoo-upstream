@@ -3,19 +3,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # demonstrate_header - demonstrate capabilities of script_header_joetoo
 
-script_header_installed_dir="/usr/sbin"
+#script_header_installed_dir="/usr/sbin"
 #script_header_installed_dir=/home/joe/myUtilities/dev-util/script_header_joetoo
-header="${script_header_installed_dir%/}/script_header_joetoo"
+#header="${script_header_installed_dir%/}/script_header_joetoo"
+header="${JOETOO_HEADER_DIR%/}/script_header_joetoo"
 echo "header: $header"
 
 # source script_header
-# shellcheck source="/usr/sbin/script_header_joetoo"
 if [ -f "$header" ]; then
   # source it if it isn't already sourced
   # (redundant since it should also make this same check at its top section)
   if [ "$JOETOO_ENVIRONMENT_ALREADY_SOURCED" ]; then
     source_finding="was already sourced"
   else
+    # shellcheck source=./script_header_joetoo.shellcheck_filtered_stub
     . "$header"
     source_finding="sourced"
   fi

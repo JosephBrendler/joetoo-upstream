@@ -15,11 +15,10 @@ LBLUE="36"       # foreground light blue (cyan)(deprecated - keep here for compa
 
 LBACK="46"       # background light blue (cyan)(deprecated - keep here for compatibility)
 
-Lon="${CSI}${LBLUE}m"   # (deprecated - keep here for compatibility)
+# removed - Lon is now lavender in script_header_joetoo
+#Lon="${CSI}${LBLUE}m"   # (deprecated - keep here for compatibility)
 
 LBon="${CSI}${LBLUE};${BOLD}m"   # (deprecated - keep here for compatibility)
-
-
 
 # @note =====[ Section 2: Terminal & Cursor Control Functions ]=====================================================
 
@@ -58,37 +57,37 @@ _j_msg_compat_warn()
 # @args $1: name of the calling function
 # @args $2: the flags that should be used instead (e.g. -6)
 
-emerg_msg() { e_ret=0; _j_msg_compat_warn "emerg_msg" "-0"; j_msg -0 "$@"; e_ret=$?; return $e_ret ; }
-alert_msg() { a_ret=0; _j_msg_compat_warn "alert_msg" "-1"; j_msg -1 "$@"; a_ret=$?; return $a_ret ; }
-crit_msg() { c_ret=0; _j_msg_compat_warn "crit_msg" "-2"; j_msg -2 "$@"; c_ret=$?; return $c_ret ; }
-error_msg() { er_ret=0; _j_msg_compat_warn "error_msg" "-3"; j_msg -3 "$@"; er_ret=$?; return $er_ret ; }
-warn_msg() { w_ret=0; _j_msg_compat_warn "warn_msg" "-4"; j_msg -4 "$@"; w_ret=$?; return $w_ret ; }
-notice_msg() { n_ret=0; _j_msg_compat_warn "notice_msg" "-5"; j_msg -5 "$@"; n_ret=$?; return $n_ret ; }
-info_msg() { i_ret=0; _j_msg_compat_warn "info_msg" "-6"; j_msg -6 "$@"; i_ret=$?; return $i_ret ; }
-debug_msg() { d_ret=0; _j_msg_compat_warn "debug_msg" "-7"; j_msg -7 "$@"; d_ret=$?; return $d_ret ; }
-echo_e_msg()   { eem_ret=0;  _j_msg_compat_warn "echo_e_msg" "-ue";  j_msg -ue "$@";  eem_ret=$?;  return $eem_ret; }
-echo_e_msg_n() { eemn_ret=0; _j_msg_compat_warn "echo_e_msg_n" "-uen"; j_msg -uen "$@"; eemn_ret=$?; return $eemn_ret; }
-echo_msg()     { em_ret=0;   _j_msg_compat_warn "echo_msg" "-u";    j_msg -u "$@";   em_ret=$?;   return $em_ret; }
-echo_msg_n()   { emn_ret=0;  _j_msg_compat_warn "echo_msg_n" "-un";  j_msg -un "$@";  emn_ret=$?;  return $emn_ret; }
-notice_echo_msg()    { nem_ret=0;  _j_msg_compat_warn "notice_echo_msg" "-5u";  j_msg -5u "$@";  nem_ret=$?;  return $nem_ret; }
-info_echo_msg()      { iem_ret=0;  _j_msg_compat_warn "info_echo_msg" "-6u";  j_msg -6u "$@";  iem_ret=$?;  return $iem_ret; }
-debug_echo_msg()     { dem_ret=0;  _j_msg_compat_warn "debug_echo_msg" "-7u";  j_msg -7u "$@";  dem_ret=$?;  return $dem_ret; }
-info_echo_msg_n()    { iemn_ret=0; _j_msg_compat_warn "info_echo_msg_n" "-6un"; j_msg -6un "$@"; iemn_ret=$?; return $iemn_ret; }
-debug_echo_msg_n()   { demn_ret=0; _j_msg_compat_warn "debug_echo_msg_n" "-7un"; j_msg -7un "$@"; demn_ret=$?; return $demn_ret; }
-info_echo_e_msg_n()  { ieemn_ret=0; _j_msg_compat_warn "info_echo_e_msg_n" "-6uen"; j_msg -6uen "$@"; ieemn_ret=$?; return $ieemn_ret; }
-debug_echo_e_msg_n() { deemn_ret=0; _j_msg_compat_warn "debug_echo_e_msg_n" "-7uen"; j_msg -7uen "$@"; deemn_ret=$?; return $deemn_ret; }
-notice_msg_n() { nmn_ret=0; _j_msg_compat_warn "notice_msg_n" "-5n"; j_msg -5n "$@"; nmn_ret=$?; return $nmn_ret; }
-info_msg_n()   { imn_ret=0; _j_msg_compat_warn "info_msg_n" "-6n"; j_msg -6n "$@"; imn_ret=$?; return $imn_ret ; }
-debug_msg_n()  { dmn_ret=0; _j_msg_compat_warn "debug_msg_n" "-7n"; j_msg -7n "$@"; dmn_ret=$?; return $dmn_ret ; }
+emerg_msg()  { _j_msg_compat_warn "emerg_msg" "-0"; j_msg -0 "$@"; }
+alert_msg()  { _j_msg_compat_warn "alert_msg" "-1"; j_msg -1 "$@"; }
+crit_msg()   { _j_msg_compat_warn "crit_msg" "-2"; j_msg -2 "$@"; }
+error_msg()  { _j_msg_compat_warn "error_msg" "-3"; j_msg -3 "$@"; }
+warn_msg()   { _j_msg_compat_warn "warn_msg" "-4"; j_msg -4 "$@"; }
+notice_msg() { _j_msg_compat_warn "notice_msg" "-5"; j_msg -5 "$@"; }
+info_msg()   { _j_msg_compat_warn "info_msg" "-6"; j_msg -6 "$@"; }
+debug_msg()  { _j_msg_compat_warn "debug_msg" "-7"; j_msg -7 "$@"; }
+echo_e_msg()    { _j_msg_compat_warn "echo_e_msg" "-ue";  j_msg -ue "$@"; }
+echo_e_msg_n()  { _j_msg_compat_warn "echo_e_msg_n" "-uen"; j_msg -uen "$@"; }
+echo_msg()      { _j_msg_compat_warn "echo_msg" "-u";    j_msg -u "$@"; }
+echo_msg_n()    { _j_msg_compat_warn "echo_msg_n" "-un";  j_msg -un "$@"; }
+notice_echo_msg() { _j_msg_compat_warn "notice_echo_msg" "-5u";  j_msg -5u "$@"; }
+info_echo_msg()   { _j_msg_compat_warn "info_echo_msg" "-6u";  j_msg -6u "$@"; }
+debug_echo_msg()  { _j_msg_compat_warn "debug_echo_msg" "-7u";  j_msg -7u "$@"; }
+info_echo_msg_n() { _j_msg_compat_warn "info_echo_msg_n" "-6un"; j_msg -6un "$@"; }
+debug_echo_msg_n()   { _j_msg_compat_warn "debug_echo_msg_n" "-7un"; j_msg -7un "$@"; }
+info_echo_e_msg_n()  { _j_msg_compat_warn "info_echo_e_msg_n" "-6uen"; j_msg -6uen "$@"; }
+debug_echo_e_msg_n() { _j_msg_compat_warn "debug_echo_e_msg_n" "-7uen"; j_msg -7uen "$@"; }
+notice_msg_n()       { _j_msg_compat_warn "notice_msg_n" "-5n"; j_msg -5n "$@"; }
+info_msg_n()         { _j_msg_compat_warn "info_msg_n" "-6n"; j_msg -6n "$@"; }
+debug_msg_n()        { _j_msg_compat_warn "debug_msg_n" "-7n"; j_msg -7n "$@"; }
 
-info_right_status()  { irs_ret=0; _j_msg_compat_warn "info_right_status" "right_status <status> \$info";
-  right_status "$1" "$info"; irs_ret=$?; return $irs_ret; }
-info_handle_result() { ihr_ret=0; _j_msg_compat_warn "info_handle_result" "handle_result <status> <ok> <err> \$info";
-  handle_result "$1" "$2" "$3" "$info"; ihr_ret=$?; return $ihr_ret; }
-debug_right_status() { drs_ret=0; _j_msg_compat_warn "debug_right_status" "right_status <status> \$debug";
- right_status "$1" "$debug"; drs_ret=$?; return $drs_ret; }
-debug_handle_result(){ dhr_ret=0; _j_msg_compat_warn "debug_handle_result" "handle_result <status> <ok> <err> \$debug";
- handle_result "$1" "$2" "$3" "$debug"; dhr_ret=$?; return $dhr_ret; }
+info_right_status()  { _j_msg_compat_warn "info_right_status" "right_status <status> \$info";
+  right_status "$1" "$info"; }
+info_handle_result() { _j_msg_compat_warn "info_handle_result" "handle_result <status> <ok> <err> \$info";
+  handle_result "$1" "$2" "$3" "$info"; }
+debug_right_status() { _j_msg_compat_warn "debug_right_status" "right_status <status> \$debug";
+ right_status "$1" "$debug"; }
+debug_handle_result(){ _j_msg_compat_warn "debug_handle_result" "handle_result <status> <ok> <err> \$debug";
+ handle_result "$1" "$2" "$3" "$debug"; }
 
 # comment-out these two (BASH) tests below, so they don't cause errors in ash, busybox, etc.
 #   They can be un-commented to enable for testing in a bash environment if needed, but must be commented out
@@ -203,16 +202,21 @@ log_right_status() # (deprecated; use LOGGING="$TRUE" right_status() instead)
 { legacy_wrapper_dispatch log_right_status right_status "$@" ; }
 
 d_right_status() # (deprecated; use right_status, which is conditional now, instead)
-{ drs_ret=0; _drs_last=""
+{ _drs_last=""
   _drs_target="right_status" # default - notice/5
   for _drs_last; do :; done     # peek at severity arg
   case "$_drs_last" in
     "$info"  ) _drs_target="info_right_status" ;;
     "$debug" ) _drs_target="debug_right_status" ;;
   esac
-  legacy_wrapper_dispatch d_right_status "$_drs_target" "$@" ; drs_ret=$?
+  # us $1 to save the dispatch result to unset the scratch var w/o losing return val
+  if legacy_wrapper_dispatch d_right_status "$_drs_target" "$@"; then
+    set -- 0
+  else
+    set -- "$?"
+  fi
   unset -v _drs_last _drs_target
-  return $drs_ret
+  return "$1"
 }
 
 d_log_right_status() # (deprecated; use right_status, which is conditional now, instead)

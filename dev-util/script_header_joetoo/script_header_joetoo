@@ -1056,16 +1056,14 @@ color() # (POSIX) set FG $1, optional [bold $2], optional [BG $3]
 #-----[ global 24-bit truecolor functions and codes ]----------------------------------------------
 
 RGB_FG() # (POSIX) set 24-bit truecolor foreground R:$1 G:$2 B:$3
-{ local _FG="38;2"; _R=$1; _G=$2; _B=$3;
-  printf '%s%s;%s;%s;%sm' "${CSI}" "${_FG}" "${_R}" "${_G}" "${_B}" ; }
+{ printf '%s38;2;%s;%s;%sm' "$CSI" "$1" "$2" "$3" ; }
 
 RGB_BG() # (POSIX) set 24-bit truecolor background R:$1 G:$2 B:$3
-{ local _BG="48;2"; _R=$1; _G=$2; _B=$3;
-  printf '%s%s;%s;%s;%sm' "${CSI}" "${_BG}" "${_R}" "${_G}" "${_B}" ; }
+{ printf '%s48;2;%s;%s;%sm' "$CSI" "$1" "$2" "$3" ; }
 
-B_RGB_FG()    # echo esc seq color as RGB. (OK in Konsole/Gnome term, but not lxterminal)
-{ local _FG="38;2"; _R=$1; _G=$2; _B=$3;
-  printf '%s%s;%s;%s;%s;%sm' "${CSI}" "${_FG}" "${_R}" "${_G}" "${_B}" "${BOLD}"; }
+B_RGB_FG() # (POSIX) set bold 24-bit truecolor foreground R:$1 G:$2 B:$3
+{ printf '%s38;2;%s;%s;%s;%sm' "$CSI" "$1" "$2" "$3" "$BOLD" ; }
+
 # Orange
 Oon=$(RGB_FG 255 165 0)
 BOon="${BOLDon}${Oon}"
@@ -1676,6 +1674,21 @@ isint() # (POSIX) tests if $1 is a decimal integer
 # @note mutually exclusive with isfloat_posix and ishexint in this suite
 # @rule handles negative signs via parameter expansion ${1#-}
 # @ex isint "-42"  # returns 0
+
+isbyte_val() # (POSIX) accept canonical decimal shell statuses without arithmetic
+{
+    # match the spelling before any arithmetic can interpret input
+    # as an expression or a leading zero as octal.
+    # A missing $1 becomes empty even under set -u.
+    case ${1-} in
+        # accept pattern 0-9 or 10-99 or 100-199 or 200-249 or 250-255
+        [0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-5]) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+# @usage isbyte_val STATUS
+# @ret 0 for canonical 0..255, otherwise 1
+
 
 ishexint() # (POSIX) recognizes hexadecimal integers per shell standards
 { # @usage ishexint "input"
@@ -2514,8 +2527,8 @@ smart_wrap_n() # (POSIX) wordwrap string $1 current col, $2 = l_margin, remainde
           else
             # The current word wont fit between smart_wrap_n's margins, so we have to
             # slice it and put remainder back in the stack of words for next loop
-            # use printf with format string '%.*s' (. [precision] for string is lenght) * means take arg1
-            _sw_slice=$(printf '%.*s' "$_sw_slice_len" "$_sw_x_peak")
+            # Use the computed numeric precision because yash rejects star precision.
+            _sw_slice=$(printf "%.${_sw_slice_len}s" "$_sw_x_peak")
             _sw_remainder="${_sw_x_peak#"${_sw_slice}"}"
             shift                                          # remove the big word from the stack
 #            printf '%b' "$_sw_slice"                       # print the slice
@@ -2536,8 +2549,8 @@ smart_wrap_n() # (POSIX) wordwrap string $1 current col, $2 = l_margin, remainde
         # of words to be printed.
           # The current word wont fit between smart_wrap_n's margins, so we have to
           # slice it and put remainder back in the stack of words for next loop
-          # use printf with format string '%.*s' (. [precision] for string is lenght) * means take arg1
-          _sw_slice=$(printf '%.*s' "$_sw_slice_len" "$_sw_x_peak")
+          # Use the computed numeric precision because yash rejects star precision.
+          _sw_slice=$(printf "%.${_sw_slice_len}s" "$_sw_x_peak")
           _sw_remainder="${_sw_x_peak#"${_sw_slice}"}"
           shift                                          # remove the big word from the stack
 #          printf '%b' "$_sw_slice"                       # print the slice
@@ -2559,8 +2572,8 @@ smart_wrap_n() # (POSIX) wordwrap string $1 current col, $2 = l_margin, remainde
         else
           # The current word wont fit between smart_wrap_n's margins, so we have to
           # slice it and put remainder back in the stack of words for next loop
-          # use printf with format string '%.*s' (. [precision] for string is lenght) * means take arg1
-          _sw_slice=$(printf '%.*s' "$_sw_slice_len" "$_sw_x_peak")
+          # Use the computed numeric precision because yash rejects star precision.
+          _sw_slice=$(printf "%.${_sw_slice_len}s" "$_sw_x_peak")
           _sw_remainder="${_sw_x_peak#"${_sw_slice}"}"
           shift                                          # remove the big word from the stack
 #          printf '%b' "$_sw_slice"                       # print the slice
@@ -3385,8 +3398,9 @@ show_config() # (POSIX) show config with get_longest and display_vars
 # @note -----[ Section 6.a.: Logging/Messaging Engine/Protocol ]--------------------------------------------------------------
 
 
-emit() # (POSIX) consolidated msg engine in subshell isolates positional parameters
-( emit_ret=0; mask=$1; shift  # first positiona parameter is the bitmask
+emit() # (POSIX) consolidated message engine; subshell isolates scratch variable state
+( emit_ret=0; mask=$1; shift  # first positional parameter is the bitmask
+  _emit_filter_rc=0   #.......# to determine if lines require filtering
   _PRINT_OK="$TRUE"; _LOG_OK="$TRUE"  # default actions
   # extract boolean flags using bitwise shift, AND to read the nth most
   #  significant bit. this is the value extracted from the bit location(s)
@@ -3435,14 +3449,15 @@ emit() # (POSIX) consolidated msg engine in subshell isolates positional paramet
   # early exit if _LOG is requested but logFile is not writable
   # replacing this (it is a recursion trap)!!! -->
   #  if [ "$_LOG" -eq 1 ] && [ ! -w "$logFile" ]; then j_msg "-${err}"  "Error: logFile is not writable"; exit 1 ; fi
-  if [ "$_LOG" -eq 1 ] && [ ! -w "$logFile" ]; then
+  #    also, [ "$_LOG_OK" ] represents logging actions have been authorized, by applying policy
+  if [ "$_LOG_OK" ] && [ ! -w "$logFile" ]; then
      # change of mission: abort what j_msg requested, and print an error message instead
      _LOG=0; _TIMESTAMP=0; _LOG_OK="$FALSE"; _PRINT_OK="$TRUE"
      _PREFIX=1; _PREFIX_BOLD=1; _PREMOJI=1; _NEWLINE=1;
      _SEVERITY="${err}"; _PREFIX_COLOR=0
      # emit already shifted out the bitmask, leaving only message - so replace that
      set -- "Error: logFile is not writable"
-     emit_ret=1
+     emit_ret=1   # set bit 0 (bitwise OR not required for first assignment)
   fi
 
   # non-zero bold/color value means prefix, yes
@@ -3564,14 +3579,25 @@ emit() # (POSIX) consolidated msg engine in subshell isolates positional paramet
   # modify printf format for newline, if needed
   if [ "$_NEWLINE" -eq 1 ]; then out_fmt="$fmt\n"; else out_fmt="$fmt"; fi
 
+  # Enable pipefail so failures at any stage of an output pipeline
+  # are reflected in its exit status.
+  #
+  # use printf as a pipeline producer and cat or tr as the
+  # destination writer; this avoids observed ksh builtin printf
+  # behavior in which a failed destination write can contaminate
+  # subsequent output to another stream
+  #
+  # shell option changes remain confined to the emit() (...) subshell
+  set -o pipefail
+
   # emit to stdout (if _STDOUT is enabled)
   if [ "$_PRINT_OK" ] && [ "$_STDOUT" -eq 1 ]; then
-    printf "$out_fmt" "$out"
+    printf "$out_fmt" "$out" | cat || emit_ret=$(( emit_ret | 1 << 1 ))   # set bit 1 (val 2) for stdout write error
   fi
 
   # emit to stderr (if _STDERR is enabled)
   if [ "$_PRINT_OK" ] && [ "$_STDERR" -eq 1 ]; then
-    printf "$out_fmt" "$out" >&2
+    printf "$out_fmt" "$out" | cat >&2 || emit_ret=$(( emit_ret | 1 << 2 ))   # set bit 2 (val 4) for stderr write error
   fi
 
   # log to file (if _LOG) - note: I moved strip_ansi() and _translate_escapes into
@@ -3579,44 +3605,84 @@ emit() # (POSIX) consolidated msg engine in subshell isolates positional paramet
   #   it must be added after SED_LOG_FILTER does its job
   if [ "$_LOG_OK" ]; then
     # tier 3 log filtering optimization (ASCII-only short-circuit)
-    # case statement with *[! -~]* did not but *"[! -~]"* did, until I applied LC_ALL=C, then they both broke
+    # [^ -~] is the character class for bytes not between <space> and <tilda> (0x20 - 0x7E)
+    #   i.e. it defines the class of byte chars outside the printable ASCII range
+    # case statement with *[! -~]* did not work for me, but *"[! -~]"* did, until I applied LC_ALL=C, then they both broke
     #   *[^ -~]* also did not work, so I converted to this exit status check on grep -q for that pattern, which does work
+    # CAUTION though, grep -q stops reading when it finds first match; so for a sufficiently large message,
+    #   the preceding printf in 'printf $var | grep -q' can still be writing when grep closes its input,
+    #   and this can cause a broken pipe, making the pipeline return failure even though grep successfully
+    #   identified non-printable characters
+    # So, to retain the ability to identify non-ascii chars (lines requiring filtering) use a here-doc
+    #   rather than a pipeline
     # use LC_ALL=C so "[! -~]" sees the raw byte array of output and can interpret bytes
-    if printf '%s' "${msg}" | LC_ALL=C grep -q '[^ -~]'; then
-        # need filtering because there is at least one non-ascii character present in the msg
+    # so change ///  if printf '%s' "${msg}" | LC_ALL=C grep -q '[^ -~]'; then /// to --
+    LC_ALL=C grep -q '[^ -~]' <<EOF || _emit_filter_rc=$?
+$msg
+EOF
+    # grep -q exit status:
+    # 0: any line is selected (matching non-ascii char found) (filtering required);
+    # 1: no matching character is found (filtering not required);
+    # >1: classification failure
+    case "$_emit_filter_rc" in
+      0)   # need filtering because there is at least one non-ascii character present in the msg
         # to use sed-in-a-pipeline for log filtering, we need to be careful with line-endings
         if [ "$_NEWLINE" -eq 1 ]; then
           # standard line - simple pipe to stream edit in SED_LOG_FILTER
-          # then append a newline with the grouping | { cat; printf '\n'; } (cat i/o followed by printf)
+          # then append a newline with the grouping | { cat && printf '\n'; }
+          # (cat i/o followed by printf; && to propagate any cat failure)
           # use LC_ALL=C so the filter sees the raw byte array of output and can interpret bytes
-          LC_ALL=C printf '%s' "${log_prefix}${log_prefix:+ }${msg}" | \
-            LC_ALL=C sed "$SED_LOG_FILTER" | { cat; printf '\n'; } >> "$logFile"
+          { LC_ALL=C printf '%s' "${log_prefix}${log_prefix:+ }${msg}" |
+            LC_ALL=C sed "$SED_LOG_FILTER" |
+            { cat && printf '\n'; } >> "$logFile" || emit_ret=$(( emit_ret | 1 << 3 ))
+          }   # set bit 3 (val 8) for logFile write error
         else
-          # partial line - also remove newline, i.e. delete $(printf '\n'), the literal byte 0x0A
+          # partial line - $msg can contain embedded \n char; so remove the literal byte 0x0A with tr -d '\n'
           # use LC_ALL=C so the filter sees the raw byte array of output and can interpret bytes
-          LC_ALL=C printf '%s' "${log_prefix}${log_prefix:+ }${msg}" | \
-            LC_ALL=C sed "$SED_LOG_FILTER" | tr -d "$(printf '\n')" >> "$logFile"
+          { LC_ALL=C printf '%s' "${log_prefix}${log_prefix:+ }${msg}" |
+            LC_ALL=C sed "$SED_LOG_FILTER" |
+            tr -d '\n' >> "$logFile" || emit_ret=$(( emit_ret | 1 << 3 ))
+          }   # set bit 3 (val 8) for logFile write error
         fi  # NEWLINE?
-    else
+        ;;
+      1)   # no non-ascii chars in this line; no need to filter
         if [ "$_NEWLINE" -eq 1 ]; then
-          # standard line - all printable append a newline with the grouping | { cat; printf '\n'; } (cat i/o followed by printf)
-          printf '%s' "${log_prefix}${log_prefix:+ }${msg}" | { cat; printf '\n'; } >> "$logFile"
+          # standard line - all printable append a newline with the grouping | { cat && printf '\n'; }
+          # (cat i/o followed by printf; && to propagate any cat failure)
+          { printf '%s' "${log_prefix}${log_prefix:+ }${msg}" |
+            { cat && printf '\n'; } >> "$logFile" || emit_ret=$(( emit_ret | 1 << 3 ))
+          }   # set bit 3 (val 8) for logFile write error
         else
-          # partial line - also remove newline, i.e. delete $(printf '\n'), the literal byte 0x0A
-          printf '%s' "${log_prefix}${log_prefix:+ }${msg}" | tr -d "$(printf '\n')" >> "$logFile"
+          # partial line - $msg can contain embedded \n char; so remove the literal byte 0x0A with tr -d '\n'
+          { printf '%s' "${log_prefix}${log_prefix:+ }${msg}" |
+            tr -d '\n' >> "$logFile" || emit_ret=$(( emit_ret | 1 << 3 ))
+          }   # set bit 3 (val 8) for logFile write error
         fi  # NEWLINE?
-    fi  # contains non-prinable?
+        ;;
+      *)  # classification failed; do not proceed with logging
+        emit_ret=$(( emit_ret | (1 << 3) ))
+        ;;
+    esac  # contains non-prinable?
   fi  # _LOG_OK ?
 
-  # emit body is a subshell, so not doing unset -v (all will be discarded on exit)
+  # emit body is a subshell; scratch variables and shell option changes are discarded when the subshell exits
+  # so unset -v and set +o pipefail are not required, but return of exit status IS required
+  return "$emit_ret"
 )
 # @usage emit <bitmask> "message text"
 # @args  $1: bitmask selecting stdout/stderr/log, prefix, severity, policy bits
 # @args  $*: message string (all remaining args)
 # @vars  logFile, verbosity, loglevel, INTERACTIVE; bitmask constants STDOUT..SEVERITY_OFFSET
-# @ret   prints and/or logs formatted message; honors severity and policy bits
-# @ret   always returns 0 on successful print or suppression (design contract)
+# @ret   0 on successful emission or intentional suppression
+# @cont  otherwise returns an accumulated reporting-failure bitmask:
+# @cont    bit 0 (1): requested and authorized logFile is not writable
+# @cont    bit 1 (2): stdout emission failure
+# @cont    bit 2 (4): stderr emission failure
+# @cont    bit 3 (8): logfile classification, filtering or write failure
+# @note  the return status represents reporting health, not action outcome
+# @note  multiple failure bits may be set simultaneously
 # @deps  timestamp(), get_severity(), SED_LOG_FILTER
+# @cont  printf, cat, grep, sed, tr; shell support for pipefail
 # @rule  PRINT and LOG decisions are made independently:
 # @rule    _PRINT_OK defaults to $TRUE; suppressed by _SILENCE or verbosity rules
 # @rule    _LOG_OK defaults to $TRUE; suppressed by missing LOG bit or loglevel rules
@@ -4012,195 +4078,1300 @@ _maybe_smart_wrap_n() # (POSIX) logic similar to emit; decide whether a caller s
 # @note smart_wrap_n is NOT called here; caller must invoke it on success
 # @warn only evaluates terminal-output policy; logging policy is ignored
 
-right_status()  # (POSIX) right-margin indicator of status $1, per severity $2
-{ rs_ret=0; _rs_CUF_OK="$TRUE"
-  # guard - reject zero args or non integer status code (check in that order)
-  if [ $# -lt 1 ] || ! isint $1 ; then
-    j_msg "-${err}"  "\nError: right_status requires integer status code"
-    return $(( rs_ret | ( 1 << 2 ) ))   # bit 2 = invalid status code
-  fi
-  _rs_status=$1; _rs_lvl=${2:-$notice}  # default to notice severity
-  [ "$_rs_status" -eq 0 ] || rs_ret=$(( rs_ret | ( 1 << 0 ) ))   # bit 0 = surveilled action failed (propogate status)
-  # guard - reject non integer or out of range severity (check in that order)
-  if ! isint "$_rs_lvl" || [ "$_rs_lvl" -lt 0 ] || [ "$_rs_lvl" -gt 7 ] ; then
-    j_msg "-${err}"  "\nError: right_status requires valid integer severity"
-    return $(( rs_ret | ( 1 << 6 ) ))   # bit 6 = invalid severity level passed
-  fi
-  # choose ascii or emoji messages per policy - use _rs_width to know how far from right margin to print status
-  # presently _rs_width=7 in all cases [ Ok ], [ !! ], [ <2-col-emoju> ] are all 6 cols
-  #   plus 1 col to ensure a character ON the right margin does now result it terminal adding extra newline
-  #   (include guard against unset $bin_unicode_chars)
-  if [ "$_rs_status" -eq 0 ]; then
-    if [ "$UNICODE_CAPABLE" ] && [ ! "$UNICODE_DISABLE" ] && [ "$bin_check_mark_button" ]; then
-      [ -z "$bin_check_mark_button" ] && rs_ret=$(( rs_ret | (1 << 3) ))   # bit 3 = emoji failed to render (precook error)
-      _rs_msg="${BBon}[ ${Boff}${bin_check_mark_button} ${BBon}]${Boff}"
-      _rs_width=7
+# Results generated by these function belong to the last completed
+# call of each function. Copy them before another call.
+# No asynchronous trap support is provided by this file.
+#
+# Reading these functions --
+# Each call gets its own numbered arguments.
+# A shell variable assigned in a function can be overwritten by another
+# call in the same shell.
+# These functions save current values needed across callbacks in the
+# positional parameters (numbered arguments) assigned in each call.
+#
+# In set -- "$2" "$1", the shell reads both old values first.
+# It then replaces this function's list with those two values in reverse order.
+# The -- ends option processing even if the first value starts with a dash.
+# $# becomes 2. The caller's list is restored when the function returns.
+# Quoted "$@" expands to one word per argument, preserving empty strings,
+# spaces and literal wildcards.
+# An unquoted expansion could lose all three.
+#
+# An exit status is a number from 0 to 255. A mask combines independent flags
+# with bitwise OR (|). Test a flag with AND (&). For action status 42
+# and a failed text write, handle_result returns 1 | 128 = 129. The
+# original 42 survives in hr_action_rc. Extra detail (256 here) stays
+# in a variable because it cannot fit in an eight-bit return value.
+
+_aar_help() # (POSIX) Display one public function's help without reporting an action
+(
+    # this help-only subshell keeps _page, _msg, and the palette variables private,
+    #   including on write failure; the parent retains its header colors and results
+
+    # guard: reject empty or extra arguments
+    [ "$#" -eq 1 ] || return 2
+
+    _page="$1"   # which help page to print
+
+    _msg=''   # scratch var for assembling long lines for help pages
+
+    # keep presentation state in this call
+    #
+    # this function uses one input positional parameter -
+    #   $1 = select which help page to render
+    # this function then reassigns positional parameters to assemble all
+    #   lines of each help page in a quoting-protected fashion, so it can
+    #   then render the help page with a single printf call
+
+    # the following assignments additionally abbreviate formatting --
+    #   so these pages can be rendered with joetoo styling without use
+    #   of j_msg and logging (causing recursive reporting error processing)
+    _SP='*'   # section prefix (for major sections)
+    if [ "${UNICODE_CAPABLE-}" ] && [ ! "${UNICODE_DISABLE-}" ]; then
+        _SP="${bin_sparkles:-*}"
+    fi
+
+    _HC="${BYon-}"          # heading color (for major sections)
+    _FC="${BMon-}"          # flag color and bit number
+    _IC="${Gon-}"           # item prefix color (for minor sub-sections)
+    _PC="${Con-}"           # pad/leader/colon/bit-value color
+    _BPC="${BGon-}"         # bolded prefix color (for section)
+    _G="${BGon-}"           # success color
+    _R="${BRon-}"           # failure color
+    _BC="${BBon-}"          # bracket color
+
+    # use these to assgn because shellcheck_stub_filter does not get underscore-prefixed
+    # variables (interpreted as local), so assign directly here
+    _oc="${BMon-}"          # option color
+    _fc="${BGon-}"          # function color
+    _dc="${Mon-}"           # data color
+    _qc="${BYon-}"          # quote color
+    _cc="${BBon-}"          # command color
+
+    _off="${Boff-}"         # no color (reset)
+
+    # use the header palette on a color terminal; for plain output clear
+    # only this subshell's copies, including the colors used in examples;
+    if [ ! -t 1 ] || [ "${TERM:-dumb}" = dumb ] || [ "${NO_COLOR-}" ]; then
+        _HC='' _FC='' _IC='' _PC='' _BPC='' _G='' _R='' _BC=''
+        _oc='' _fc='' _dc='' _qc='' _cc=''
+        _off=''
+    fi
+
+    # color the ascii item (minor) sub-section prefix
+    _IP="${_IC}*${_off}"
+
+    # if the section prefix is ascii, color it separately (bolded)
+    if [ "$_SP" = '*' ]; then _SP="${_BPC}*${_off}"; fi
+
+    # Keep example operands literal so reading help never expands a
+    # caller's variables. The first set replaces PAGE with the usage line.
+    case "$_page" in
+        right_status)
+            _msg=" ${_SP} ${_R}usage${_off}: ${_HC}right_status [OPTIONS] STATUS [LEVEL]${_off}"
+            set -- "$_msg"
+
+            set -- "$@" "     Finish an open line with the action's right-margin indicator"
+            set -- "$@" " ${_SP} ${_HC}Options --${_off}"
+
+            _msg=" ${_IP}   ${_FC}--diagnose|--no-diagnose${_off}"
+            _msg="${_msg} ${_PC}...:${_off} Explain reporting faults (default off)"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}-h|--help${_off} ${_PC}..................:${_off}"
+            _msg="${_msg} Show help alone; keep prior results"
+            set -- "$@" "$_msg"
+
+            set -- "$@" " ${_SP} ${_HC}Arguments --${_off}"
+
+            _msg=" ${_IP}   ${_FC}STATUS${_off} ${_PC}.....................:${_off}"
+            _msg="${_msg} Action exit status, decimal 0..255"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}LEVEL${_off} ${_PC}......................:${_off}"
+            _msg="${_msg} Severity 0..7 (default notice)"
+            set -- "$@" "$_msg"
+
+            set -- "$@" " ${_SP} ${_HC}Notes --${_off}"
+            set -- "$@" "     Save the action status yourself; right_status returns rs_ret"
+            set -- "$@" "     Bit 0 means action failure; higher bits signal reporting faults"
+            set -- "$@" "     UNICODE_DISABLE=\$TRUE or UNICODE_CAPABLE unset or \$FALSE"
+
+            _msg="         selects ANSI-colored ASCII ${_BC}[ ${_G}Ok ${_BC}]${_off}"
+            _msg="${_msg} or ${_BC}[ ${_R}!! ${_BC}]${_off} without a fault"
+            set -- "$@" "$_msg"
+
+            set -- "$@" "     A missing glyph auto-selects ASCII and sets bitmask bit 3 (8)"
+            set -- "$@" " ${_SP} ${_HC}Examples --${_off}"
+            set -- "$@" "     ${_fc}right_status${_off} ${_dc}0${_off}"
+
+            _msg="     ${_fc}right_status${_off}"
+            _msg="${_msg} ${_oc}--diagnose${_off}"
+            _msg="${_msg} ${_qc}\"\$action_rc\"${_off}"
+            _msg="${_msg} ${_qc}\"\$notice\"${_off}"
+            set -- "$@" "$_msg"
+            ;;
+
+        handle_result)
+            _msg=" ${_SP} ${_R}usage${_off}: ${_HC}handle_result [OPTIONS] STATUS [OK [FAIL [LEVEL]]]${_off}"
+            set -- "$_msg"
+
+            set -- "$@" "     Describe the outcome and call right_status to finish the line"
+
+            set -- "$@" " ${_SP} ${_HC}Options --${_off}"
+
+            _msg=" ${_IP}   ${_FC}--diagnose|--no-diagnose${_off} ${_PC}...:${_off}"
+            _msg="${_msg} Explain reporting faults (default off)"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}-h|--help${_off} ${_PC}..................:${_off}"
+            _msg="${_msg} Show help alone; keep prior results"
+            set -- "$@" "$_msg"
+
+            set -- "$@" " ${_SP} ${_HC}Arguments --${_off}"
+
+            _msg=" ${_IP}   ${_FC}STATUS${_off} ${_PC}.....................:${_off}"
+            _msg="${_msg} Action exit status, decimal 0..255"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}OK / FAIL${_off} ${_PC}..................:${_off}"
+            _msg="${_msg} Empty values select default messages"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}\$no_msg${_off} ${_PC}....................:${_off}"
+            _msg="${_msg} Use in either slot to omit that text"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}LEVEL${_off} ${_PC}......................:${_off}"
+            _msg="${_msg} Severity 0..7 (default notice)"
+            set -- "$@" "$_msg"
+
+            set -- "$@" " ${_SP} ${_HC}Notes --${_off}"
+            _msg="     handle_result default OK / FAIL are"
+            _msg="${_msg} (${_G}success!${_off}) / (${_R}error!${_off})"
+            set -- "$@" "$_msg"
+            set -- "$@" "     hr_action_rc saves the valid action status; handle_result returns hr_ret"
+            set -- "$@" "     Bit 0 means action failure; higher bits signal reporting faults"
+
+            set -- "$@" " ${_SP} ${_HC}Examples --${_off}"
+
+            _msg="     ${_fc}handle_result${_off}"
+            _msg="${_msg} ${_qc}\"\$action_rc\"${_off}"
+            _msg="${_msg} ${_qc}\"found\"${_off}"
+            _msg="${_msg} ${_qc}\"missing\"${_off}"
+            _msg="${_msg} ${_qc}\"\$notice\"${_off}"
+            set -- "$@" "$_msg"
+            ;;
+
+        decode_right_status)
+            _msg=" ${_SP} ${_R}usage${_off}: ${_HC}decode_right_status [MASK [--detail DETAIL]]${_off}"
+            set -- "$_msg"
+
+            set -- "$@" "     Explain only the supplied bits"
+
+            set -- "$@" " ${_SP} ${_HC}Options --${_off}"
+
+            _msg=" ${_IP}   ${_FC}--detail DETAIL${_off} ${_PC}............:${_off}"
+            _msg="${_msg} Sum of detail flags from the same call"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}-h|--help${_off} ${_PC}..................:${_off}"
+            _msg="${_msg} Show help alone; keep prior results"
+            set -- "$@" "$_msg"
+
+            set -- "$@" " ${_SP} ${_HC}Arguments --${_off}"
+
+            _msg=" ${_IP}   ${_FC}MASK${_off} ${_PC}.......................:${_off}"
+            _msg="${_msg} Decimal 0..255 (omitted or empty means 0)"
+            set -- "$@" "$_msg"
+
+            set -- "$@" " ${_SP} ${_HC}Mask bits --${_off}"
+            set -- "$@" "     bit   val   meaning"
+            set -- "$@" "     ${_FC}  0${_off} ${_PC}(   1)${_off}  action failed"
+            set -- "$@" "     ${_FC}  1${_off} ${_PC}(   2)${_off}  no indicator"
+            set -- "$@" "     ${_FC}  2${_off} ${_PC}(   4)${_off}  invalid action status"
+            set -- "$@" "     ${_FC}  3${_off} ${_PC}(   8)${_off}  Unicode fallback"
+            set -- "$@" "     ${_FC}  4${_off} ${_PC}(  16)${_off}  log failure"
+            set -- "$@" "     ${_FC}  5${_off} ${_PC}(  32)${_off}  width or cursor failure"
+            set -- "$@" "     ${_FC}  6${_off} ${_PC}(  64)${_off}  invalid severity"
+            set -- "$@" "     ${_FC}  7${_off} ${_PC}( 128)${_off}  result emission failed"
+
+            set -- "$@" " ${_SP} ${_HC}Detail bits --${_off}"
+            set -- "$@" "     bit   val   meaning"
+            set -- "$@" "     ${_FC}  8${_off} ${_PC}( 256)${_off}  descriptive text delivery failed"
+            set -- "$@" "     ${_FC}  9${_off} ${_PC}( 512)${_off}  indicator delivery failed"
+            set -- "$@" "     ${_FC} 10${_off} ${_PC}(1024)${_off}  action bit mismatch"
+            set -- "$@" "     ${_FC} 11${_off} ${_PC}(2048)${_off}  earlier diagnostic delivery failed"
+
+            set -- "$@" " ${_SP} ${_HC}Notes --${_off}"
+            set -- "$@" "     Returns MASK unchanged unless invalid input (then returns 1)"
+            set -- "$@" "     Guard under set -e by immediately consuming exit status with if-then"
+            set -- "$@" "         or || for follow-on error handling; use || : to ignore"
+            set -- "$@" "     drs_detail records delivery failure for this explanation only"
+
+            set -- "$@" " ${_SP} ${_HC}Examples --${_off}"
+
+            _msg="     ${_fc}decode_right_status${_off}"
+            _msg="${_msg} ${_qc}\"\$aar_report_ret\"${_off}"
+            _msg="${_msg} ${_oc}--detail${_off}"
+            _msg="${_msg} ${_qc}\"\$aar_detail\"${_off} || :"
+            set -- "$@" "$_msg"
+
+            _msg="     ${_fc}decode_right_status${_off}"
+            _msg="${_msg} ${_dc}129${_off}"
+            _msg="${_msg} ${_oc}--detail${_off}"
+            _msg="${_msg} ${_dc}768${_off} || :"
+            set -- "$@" "$_msg"
+            ;;
+
+        j_aar)
+            _msg=" ${_SP} ${_R}usage${_off}: ${_HC}j_aar [OPTIONS] LEVEL LABEL COMMAND [ARGS...]${_off}"
+            set -- "$_msg"
+
+            set -- "$@" "     Announce, run the literal command once and report its outcome"
+
+            set -- "$@" " ${_SP} ${_HC}Options --${_off}"
+
+            _msg=" ${_IP}   ${_FC}--before|--no-before${_off} ${_PC}............:${_off}"
+            _msg="${_msg} Opening announcement (default on)"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}--after|--no-after${_off} ${_PC}..............:${_off}"
+            _msg="${_msg} Result line (default on)"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}--descriptive|--no-descriptive${_off} ${_PC}..:${_off}"
+            _msg="${_msg} handle_result (default) or right_status"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}--diagnose|--no-diagnose${_off} ${_PC}........:${_off}"
+            _msg="${_msg} Explain reporting faults (default off)"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}-h|--help${_off} ${_PC}.......................:${_off}"
+            _msg="${_msg} Show help alone; keep prior results"
+            set -- "$@" "$_msg"
+
+            set -- "$@" " ${_SP} ${_HC}Arguments --${_off}"
+
+            _msg=" ${_IP}   ${_FC}LEVEL${_off} ${_PC}...........................:${_off}"
+            _msg="${_msg} Severity 0..7"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}LABEL${_off} ${_PC}...........................:${_off}"
+            _msg="${_msg} Caller-supplied announcement text"
+            set -- "$@" "$_msg"
+
+            _msg=" ${_IP}   ${_FC}COMMAND [ARGS...]${_off} ${_PC}...............:${_off}"
+            _msg="${_msg} Command and its literal arguments"
+            set -- "$@" "$_msg"
+
+            set -- "$@" " ${_SP} ${_HC}Notes --${_off}"
+            set -- "$@" "     Keep at least one announcement; conflicting options are invalid"
+            set -- "$@" "     Use --no-after for quiet actions; command output is still visible"
+            set -- "$@" "     Returns the failed action's status, else 1 for a primary reporting"
+            set -- "$@" "         or announcement failure, else 0"
+            set -- "$@" "     Misuse returns 2 with empty aar_action_rc"
+            set -- "$@" "     Guard under set -e; decode aar_report_ret with aar_detail, never aar_ret"
+
+            set -- "$@" " ${_SP} ${_HC}Examples --${_off}"
+
+            _msg="     ${_fc}j_aar${_off}"
+            _msg="${_msg} ${_dc}5${_off}"
+            _msg="${_msg} ${_qc}\"List files\"${_off}"
+            _msg="${_msg} ${_cc}ls${_off}"
+            _msg="${_msg} ${_oc}-l${_off}"
+            set -- "$@" "$_msg"
+
+            _msg="     ${_fc}j_aar${_off}"
+            _msg="${_msg} ${_oc}--no-after --no-descriptive${_off}"
+            _msg="${_msg} ${_dc}5${_off}"
+            _msg="${_msg} ${_qc}\"Check access\"${_off}"
+            _msg="${_msg} ${_cc}test${_off}"
+            _msg="${_msg} ${_oc}-r${_off} README.md"
+            set -- "$@" "$_msg"
+
+            _msg="     ${_fc}j_aar${_off}"
+            _msg="${_msg} ${_oc}--no-before --diagnose${_off}"
+            _msg="${_msg} ${_dc}5${_off}"
+            _msg="${_msg} ${_qc}\"List files\"${_off}"
+            _msg="${_msg} ${_cc}ls${_off}"
+            _msg="${_msg} ${_oc}-l${_off}"
+            set -- "$@" "$_msg"
+
+            _msg="     file=${_qc}\"/usr/bin/pylint\"${_off}"
+            set -- "$@" "$_msg"
+
+            _msg="     aar_ok_msg=${_qc}\"found\"${_off}"
+            _msg="${_msg} ${_fc}j_aar${_off}"
+            _msg="${_msg} ${_oc}--no-after${_off}"
+            _msg="${_msg} ${_qc}\"\$notice\"${_off} \\"
+            set -- "$@" "$_msg"
+
+            _msg="         ${_qc}\"looking for [\$file]\"${_off}"
+            _msg="${_msg} ${_cc}[${_off}"
+            _msg="${_msg} ${_oc}-f${_off}"
+            _msg="${_msg} ${_qc}\"\$file\"${_off}"
+            _msg="${_msg} ${_cc}]${_off}"
+            set -- "$@" "$_msg"
+            ;;
+        *) return 2 ;;
+    esac
+
+    # Leave printf last so its write status reaches the caller unchanged.
+    printf '%s\n' "$@"
+)
+# @usage _aar_help FUNCTION
+# @ret Status of printf for a known page, otherwise 2
+# @deps printf
+# @vars Header glyph, ANSI and example theme colors, TERM and NO_COLOR
+
+decode_right_status() # (POSIX) Explain a rs bitmask while preserving its numeric value
+{
+    # only a standalone help request bypasses ordinary processing;
+    # preserve the previous operation and return the help write status
+    case $#:${1-} in
+        1:-h|1:--help)
+            _aar_help decode_right_status
+            return "$?" ;;
+    esac
+
+    # if an external caller (like j_msg) calls back into this decoder, stop here;
+    # only the outermost call may clear the guard and publish the final result;
+    # when unset, ${_drs_ACTIVE-} expands to empty, the value of FALSE
+    if [ "${_drs_ACTIVE-}" ]; then return 1; fi
+    _drs_ACTIVE=$TRUE
+
+    # clear the published results even when validation ends this call early;
+    # all posix shell variables are inherently global, other "localized" variables
+    #   (namespaced _drs_) will be unset below, but this is intentionally not unset -
+    #   - drs_ret is used to hold the result code for return and to share (publish) it globally
+    #   - drs_detail is used to share diagnostic results that won't fit in the
+    #     8-bit byte val constraint of a posix returned exit status
+    drs_ret=0; drs_detail=0
+
+    # initialize localized variables (a defensive measure used because all posx variables are global)
+    _drs_bit=''; _drs_text=''; _drs_level=''
+
+    # $1 is the primary mask; optional $2 and $3 supply --detail and
+    # the saved flags from the same operation; omitted or empty mask means 0
+    # allow exactly the 16 combinations of bits 8..11, including zero;
+    # matching decimal strings before arithmetic excludes expressions,
+    # leading zeroes, overlapping low bits and unknown high bits
+    case $#:${2-}:${3-} in
+        0::|1::) set -- "${1:-0}" 0 ;;
+        3:--detail:*)
+            case $3 in
+                0|256|512|768|1024|1280|1536|1792|2048|2304|2560|2816|3072|3328|3584|3840)
+                    set -- "${1:-0}" "$3" ;;
+                *) set -- invalid 0 ;;
+            esac ;;
+        *) set -- invalid 0 ;;
+    esac
+
+    if ! isbyte_val "$1"; then
+        # a failed explanation changes delivery detail only
+        set -- 1 0
+        j_msg "-${err}" -p -- 'Expected decode_right_status [MASK [--detail DETAIL]]; see -h' ||
+            set -- 1 2048
     else
-      _rs_msg="${BBon}[ ${BGon}Ok ${BBon}]${Boff}"
-      _rs_width=7
+        # save callback-safe values in this invocation's numbered slots:
+        #   $1 = original byte to return, even when only high flags are set
+        #   $2 = failures writing this explanation, initially clear
+        #   $3 = combined input; OR preserves the non-overlapping bit positions
+        set -- "$1" 0 "$(( $1 | $2 ))"
+        for _drs_bit in 1 2 4 8 16 32 64 128 256 512 1024 2048; do
+            # this loop examines bits 0..11 in the combined input $3;
+            # bitwise AND with the current power of two selects just one
+            # flag; skip clear bits and ask j_msg to explain each set bit;
+            # for example, mask 129 with detail 256 visits 1, 128 and 256;
+            # nested calls can overwrite globals but cannot change these slots
+            [ "$(( $3 & _drs_bit ))" -ne 0 ] || continue
+            # an action failure alone is a notice severity message (reset in case stmt)
+            # while a reporting fault calls for an error severity message
+            _drs_level="$err"
+            case "$_drs_bit" in
+                1) _drs_text='action returned nonzero'; _drs_level="$notice" ;;
+                2) _drs_text='no usable indicator' ;;
+                4) _drs_text='invalid action status' ;;
+                8) _drs_text='Unicode asset unavailable' ;;
+                16) _drs_text='log destination unavailable' ;;
+                32) _drs_text='terminal width or positioning failed' ;;
+                64) _drs_text='invalid severity' ;;
+                128) _drs_text='result emission failed' ;;
+                256) _drs_text='descriptive text delivery failed' ;;
+                512) _drs_text='indicator delivery failed' ;;
+                1024) _drs_text='Reporting action bit disagreed with the saved action status' ;;
+                2048) _drs_text='earlier diagnostic delivery failed' ;;
+            esac
+            # latch a write failure in $2 without losing the remaining
+            # input bits in $3; later successful writes cannot clear it;
+            # assigning 2048 is sufficient because only bit 11 is used in $2;
+            # if more delivery flags are added, preserve them with bitwise OR:
+            #   set -- "$1" "$(( $2 | (1 << 11) ))" "$3"
+            j_msg "-${_drs_level}" -m -- "report mask $_drs_bit: $_drs_text" ||
+                set -- "$1" 2048 "$3"
+        done
     fi
-  else
-    if [ "$UNICODE_CAPABLE" ] && [ ! "$UNICODE_DISABLE" ] && [ "$bin_cross_mark" ]; then
-      [ -z "$bin_cross_mark" ] && rs_ret=$(( rs_ret | (1 << 3) ))   # bit 3 = emoji failed to render (precook error)
-      _rs_msg="${BBon}[ ${Boff}${bin_cross_mark} ${BBon}]${Boff}"
-      _rs_width=7
-    else
-      _rs_msg="${BBon}[ ${BGon}!! ${BBon}]${Boff}"
-      _rs_width=7
-    fi
-  fi
-  # if _rs_msg is null, the status mmessage was not rendered properly
-  [ -z "$_rs_msg" ] && rs_ret=$(( rs_ret | (1 << 1) ))   # bit 1 = right status failed to render
-  # get termwidth and calculate status position
-  _rs_tw=$(termwidth) || rs_ret=$(( rs_ret | ( 1 << 5 ) ))   # bit 5 = termwidth / CUF failure
-  isint "$_rs_tw" || _rs_tw=80 # default to 80 just in case {though termwidth() should do that anyway}
-  _rs_move=$(( _rs_tw - _rs_width ))
-  [ "$_rs_move" -lt 0 ] && _rs_move=0
-  # apply silence policy to cursor movement like emit will do for printing
-  if [ "$QUIET" ] && [ ! "$INTERACTIVE" ]; then _rs_CUF_OK="$FALSE"; fi
-  # apply severity handling to cursor movement like emit will do for printing
-  if [ "$_rs_CUF_OK" ] ; then
-    # use the passed severity level to gate the d_do logic
-    d_do '
-      #move the cursor. absolute start at left edge, then fwd to calculated position; unset and return if error
-      printf "%b" "\r"
-      if ! CUF "$_rs_move" ; then
-        unset -v _rs_status _rs_lvl _rs_msg _rs_tw _rs_width _rs_move _rs_CUF_OK
-        return $(( rs_ret | ( 1 << 5 ) ))   # bit 5 = termwidth / CUF failure
-      fi
-    ' "$_rs_lvl"
-  fi
-  # verify logging works
-  if [ "$LOGGING" ]; then
-    : >>"$logFile" 2>/dev/null || rs_ret=$(( rs_ret | (1 << 4) ))
-  fi
 
-  # call j_msg with -m -p flags to supress prefix, -t to supress timestamp; -N force newline; _rs_lvl for severity
-  j_msg "-${_rs_lvl}" -m -p -t -N "$_rs_msg"
+    # unset localized scratch variables
+    unset _drs_bit _drs_text _drs_level
 
-  [ $? -eq 0 ] || rs_ret=$(( rs_ret | ( 1 << 7 ) ))   # bit 7 = internal emit failure
-  unset -v _rs_status _rs_lvl _rs_msg _rs_tw _rs_width _rs_move _rs_CUF_OK _rs_bitmask _rs_dest; return "$rs_ret" ; }
-# @usage right_status <status_code> [severity_level] || <fail-action>
-# @args $1 integer status code (0=Ok, nonzero=failure); $2 severity level (default=notice)
-# @vars LOGGING, DEBUG, QUIET, UNICODE_CAPABLE, UNICODE_DISABLE
-# @deps j_msg emit termwidth CUF isint emoji_safe d_do
-# @ret 0 on success; bitmask on any failure
-# @cont bit 0 (1) - action failed
-# @cont bit 1 (2) right_status failed to render
-# @cont bit 2 (4) - invalid status code passed
-# @cont bit 3 (8) emoji rendering failure
-# @cont bit 4 (16) logging failure
-# @cont bit 5 (32) - termwidth / CUF failure
-# @cont bit 6 (64) - severity level invalid
-# @cont bit 7 (128) - internal emit failure
-# @rule severity-aware reporting; output suppressed if verbosity < level unless FORCE is set
-# @rule prints to stdout/stderr; uses emit directly to manage bitmask and avoid j_msg prefixing
-# @cont preserves context-aware logging: e.g. j_msg "-${notice}" -n "doing work"; right_status $? 5
-# @rule cursor movement handled via '\r' and CUF, gated by d_do with passed severity
-# @note acts as a surveillance proxy: reports observed results of previous commands
-# @ex j_msg "-${info}" -n "creating file"; sudo touch /tmp/file; right_status $? 6
-# @note right_status is a canonical UI primitive for the "report-result" step of the
-# @cont announce/act/report idiom.
-
-handle_result()  # (POSIX) if status $1 is 0, descriptive result $2 else $3; then right_status
-{ hr_ret=0; _hr_status="$1"; _hr_ok_msg_in="$2"; _hr_err_msg_in="$3"
-  _hr_lvl=${4:-$notice}  # default to notice severity
-  # guard: reject invalid status code
-  if ! isint "$_hr_status" ; then j_msg "-${err}" "error: handle_result requires \$1 to be integer exit_status"; return 1; fi
-  # pick case and construct the appropriate message
-  case "$_hr_status" in
-    0 )
-      if [ "$_hr_ok_msg_in" = "${no_msg}" ] ; then _hr_msg=""; else _hr_msg=" (${BGon}${_hr_ok_msg_in:-success!}${Boff})"; fi
-      ;;
-    * )
-      if [ "$_hr_err_msg_in" = "${no_msg}" ] ; then _hr_msg=""; else _hr_msg=" (${BRon}${_hr_err_msg_in:-error!}${Boff})"; fi
-      ;;
-  esac
-  # cannot just use j_msg to build bitmask and get emit to print status
-  #   b/c policy dictates j_msg applies PREFIX when asked to set severity
-  # so handle_result must build its own bitmask for emit (no PREFIX, no TIMESTAMP, CONDITIONAL, SEVERITY)
-  # use the severity-appropriate destination (STDOUT/STDERR)
-  # IMPORTANT: No NEWLINE (right_status does that), No PREFIX, No TIMESTAMP
-  [ "$_hr_lvl" -le 4 ] && _hr_dest=$STDERR || _hr_dest=$STDOUT
-  # load bitmask as described above
-  _hr_bitmask=$(( _hr_dest | INTERPRET | CONDITIONAL | ( _hr_lvl << SEVERITY_OFFSET ) ))
-  # apply global envinoment to bitmask so emit can apply policies (standard j_msg logic, but NO TIMESTAMP)
-  [ "$LOGGING" ] && _hr_bitmask=$(( _hr_bitmask | LOG ))
-  [ "$DEBUG" ]   && _hr_bitmask=$(( _hr_bitmask | FORCE ))
-  [ "$QUIET" ]   && _hr_bitmask=$(( _hr_bitmask | SILENCE ))
-  # call emit (not j_msg) to emit the descriptive text (if any)
-  [ ! -z "$_hr_msg" ] && emit "$_hr_bitmask" "$_hr_msg"
-  # now call right_status to render status symbol and close the line on screen and in log, as applicable
-  right_status "$_hr_status" "$_hr_lvl"; hr_ret=$?
-  unset -v _hr_status _hr_ok_msg_in _hr_err_msg_in _hr_lvl _hr_msg _hr_bitmask _hr_dest; return "$hr_ret" ; }
-# @usage handle_result <status> <ok_msg> <err_msg> [severity] || <fail-action>
-# @args $1 exit status; $2 success text; $3 error text; $4 severity (default=notice)
-# @vars LOGGING, DEBUG, QUIET, no_msg
-# @deps j_msg emit right_status isint
-# @ret returns exit status from right_status ($hr_ret)
-# @note severity-aware; uses emit with custom bitmask to append text without timestamp, prefix, or newline
-# @note only constructs the message string for the branch matching the status
-# @note preserves context-aware logging: j_msg "-${notice}" -n "task"; handle_result $? "done" "failed" 5
-# @note prints inline descriptive text, then calls right_status to close the line
-# @ex j_msg "-${notice}" -n "syncing data"; do_sync; handle_result $? "ok" "failed" 5
-# @note handle_result is a canonical UI primitive for the "report-result" step of the
-# @cont announce/act/report idiom.
-
-decode_right_status()   # (POSIX) decode right_status return bitmask
-{ drs_ret=0; _drs_status=${1:-0}
-  if ! isint "$_drs_status"; then
-    j_msg "-${err}" -p "decode_right_status requires integer <right_status_result>"
-    return 1; fi
-    # bit 0 - surveilled/reported action itself returned nonzero
-    if [ $(( _drs_status & (1 << 0) )) -ne 0 ]; then
-        j_msg "-${notice}" -m "right_status bit 0 set: reported operation returned nonzero"
-    fi
-    # bit 1 - status message construction failure
-    if [ $(( _drs_status & (1 << 1) )) -ne 0 ]; then
-        j_msg "-${err}" -m "right_status bit 1 set: status message was empty"
-    fi
-    # bit 2 - invalid/missing status argument supplied to right_status
-    if [ $(( _drs_status & (1 << 2) )) -ne 0 ]; then
-        j_msg "-${err}" -m "right_status bit 2 set: invalid status argument"
-    fi
-    # bit 3 - unicode status-symbol error
-    if [ $(( _drs_status & (1 << 3) )) -ne 0 ]; then
-        j_msg "-${err}" -m "right_status bit 3 set: rnicode status-symbol error"
-    fi
-    # bit 4 - logging destination failure
-    if [ $(( _drs_status & (1 << 4) )) -ne 0 ]; then
-        j_msg "-${err}" -m "right_status bit 4 set: failed to access logFile"
-    fi
-    # bit 5 - terminal width or cursor movement failure
-    if [ $(( _drs_status & (1 << 5) )) -ne 0 ]; then
-        j_msg "-${err}" -m "right_status bit 5 set: termwidth/CUF failure"
-    fi
-    # bit 6 - invalid severity argument
-    if [ $(( _drs_status & (1 << 6) )) -ne 0 ]; then
-        j_msg "-${err}" -m "right_status bit 6 set: invalid severity"
-    fi
-    # bit 7 - final j_msg failure
-    if [ $(( _drs_status & (1 << 7) )) -ne 0 ]; then
-        j_msg "-${err}" -m "right_status bit 7 set: final j_msg failed"
-    fi
-    drs_ret="$_drs_status"
-    unset -v _drs_status
+    # publish the first two slots after the final callback, then release the guard
+    drs_ret="$1"; drs_detail="$2"
+    unset _drs_ACTIVE
     return "$drs_ret"
 }
-# @usage decode_right_status <right_status_result>
-# @args 1: integer bitmask returned by right_status or handle_result
-# @ret emits descriptions of set bits; returns input bitmask; 1 if arg is invalid
-# @deps isint j_msg
-# @vars err notice
-# @rule bit 0: reported/surveilled operation returned nonzero
-# @rule bit 1: right_status status-message construction failed
-# @rule bit 2: right_status received invalid/missing status argument
-# @rule bit 3: right_status unicode status-symbol error
-# @rule bit 4: right_status failed to access logFile
-# @rule bit 5: right_status termwidth/CUF failure
-# @rule bit 6: right_status received invalid severity
-# @rule bit 7: right_status final j_msg failed
-# @note multiple bits may be set; each set bit is reported independently
+# @usage decode_right_status [MASK [--detail DETAIL]]
+# @opts --detail supplies bits 8..11 by value from the same operation
+# @opts -h or --help alone prints help and preserves operational results
+# @ret Valid mask unchanged. Empty or omitted means 0
+# @cont Invalid input or reentry returns 1
+# @vars drs_ret (returned mask), drs_detail (2048 on delivery failure), TRUE, notice, err
+# @deps isbyte_val, j_msg
+# @rule Guard nonzero returns even on successful diagnostic delivery.
+
+_aar_diagnose() # (POSIX) helper to dispatch secondary diagnostics once for the outer operation
+{
+    # this function accepts four input positional parameters
+    #   $1 = MASK - reporting mask, distinct from the action exit status
+    #   $2 = DETAIL - additional status info beyond what MASK can carry in from an 8 bit posix exit status
+    #   $3 = ANNOUNCE_RC - exit status of j_msg announcement in AAR form
+    #   $4 = RESULT_LINE_RC - exit status from result announcement in Announce Act AnnounceResult Report form
+
+    # this function assigns one positional parameter to retain callback-safe value for -
+    #   $1 = $_ad_rc, so this localized variable can be unset and $1 can return exit status
+
+    # a diagnostic may itself cause a report; so this guard skips out to prevent
+    # a nested diagnostic's failed message from starting an endless loop
+    if [ "${_ad_ACTIVE-}" ] || [ "${_drs_ACTIVE-}" ]; then return 0; fi
+
+    # initialize localized "scratch" variables
+    _ad_ACTIVE=$TRUE; _ad_rc=0
+
+    # announcement and result-line errors are separate from the mask
+    # warn before a caller retries an action that may have succeeded
+    if [ "$3" -ne 0 ] || [ "$4" -ne 0 ]; then
+        j_msg "-$err" -p -- "AAR announcement status [$3], result-line status [$4]; inspect before repeating" || _ad_rc=1
+    fi
+    # a bitmask greater than 1 includes a reporting error;
+    # detail ($2) bit 10 (binary value 1024) represents "inconsistent action bit"
+    # requires attention when a corrected $1 action bit (bit 0) leaves $1 = just 0 or 1
+    if [ "$1" -gt 1 ] || [ "$(( $2 & 1024 ))" -ne 0 ]; then
+        # let the decoder explain the mismatch once, along with delivery
+        # detail; a failure of this diagnostic pass cannot diagnose itself
+        # the decoder returns the mask even on successful delivery
+        # || : accepts that expected nonzero status under set -e
+        decode_right_status "$1" --detail "$2" || :
+        # read its separate diagnostic detail delivery result before calling anything else
+        if [ "$drs_detail" -ne 0 ]; then _ad_rc=1; fi
+    fi
+    # replace all four inputs with the delivery status in $1 so unset
+    # can clear the shared scratch names without losing the return value
+    set -- "$_ad_rc"
+    unset _ad_ACTIVE _ad_rc
+    return "$1"
+}
+# @usage _aar_diagnose MASK DETAIL ANNOUNCE_RC RESULT_LINE_RC
+# @ret 1 on a diagnostic fault, 0 otherwise
+# @deps j_msg, decode_right_status
+# @vars Reads drs_detail and err. Owns the diagnostic guard.
+
+_rs_indicator() # (POSIX) helper to select a policy-compatible indicator with ASCII fallback
+{
+    # note: this function treats right_status's localized _rs_payload as global (as all
+    # posix shell variables inherently are), and it sets that variable for right_status
+
+    # to visually enhance this layered localization, this function's localized variables
+    # are namespaced with a double underscored prefix __rsi_
+
+    # this function accepts one input positional parameter -
+    #   $1 = STATUS
+    # this function assigns one positional parameter to retain callback-safe value for -
+    #   $1 = $__rsi_rc, so this localized variable can be unset and $1 can return exit status
+
+    # choose the ASCII text first;
+    # keep it if Unicode is disabled or unavailable;
+    # only a requested but missing icon sets the "missing glyph" fault bit 3 (binary value 8)
+    # ${var-} expands to empty if unset
+    if [ "$1" = 0 ]; then
+        __rsi_icon=${bin_check_mark_button-}
+        __rsi_payload="${BGon}Ok"
+    else
+        __rsi_icon=${bin_cross_mark-}
+        __rsi_payload="${BRon}!!"
+    fi
+    __rsi_rc=0
+    # in joetoo, global TRUE=0; FALSE=''; and pseudo-boolean variables are are only ever assigned
+    # VAR=$TRUE or VAR=$FALSE; here below, if one of these is unset, the ${VAR-} action expands to empty
+    # (which is equal to $FALSE, so [ ! $VAR ] is truthy)
+    # this means - if the terminal is capable and the user did not disable the use of unicode, then
+    if [ "${UNICODE_CAPABLE-}" ] && [ ! "${UNICODE_DISABLE-}" ]; then
+        if [ "$__rsi_icon" ]; then
+            # use the unicode marker as the payload
+            __rsi_payload="${Boff}$__rsi_icon"
+        else
+            # set the "missing glyph" fault bit 3 (binary value 8)
+            __rsi_rc=8
+        fi
+    fi
+    # assign right_status's _rs_payload variable the unbracketed text, for its empty check
+    _rs_payload=$__rsi_payload
+    # reuse $1 for the fault bit so cleanup can unset __rsi_rc without erasing the result
+    set -- "$__rsi_rc"
+    unset __rsi_icon __rsi_payload __rsi_rc
+    return "$1"
+}
+# @usage _rs_indicator STATUS
+# @ret 8 for a missing requested glyph, otherwise 0
+# @vars Fills right_status scratch _rs_payload using header unicode or ansi colored ascii assets
+
+_rs_position() # (POSIX) helper to apply the header's screen policy before moving the cursor
+{
+    # this function uses one input positional parameter -
+    #   $1 = LEVEL
+    # this function assigns one positional parameter to retain callback-safe value for -
+    #   $1 = $_rsp_rc, so this localized variable can be unset and $1 can return exit status
+
+    # a suppressed screen update must not move the cursor;
+    # the LOGGING environment variable is checked separately by right_status even when
+    #   this function returns early
+    # the ${VAR-} action expands environment variables to empty (equal to $FALSE) if unset
+    # if QUIET is $TRUE and INTERACTIVE is not $TRUE, then return 0 with no action
+    if [ "${QUIET-}" ] && [ ! "${INTERACTIVE-}" ]; then return 0; fi
+    # if DEBUG is not $TRUE and verbosity is below the assigned message severity level,
+    #   then return with no action (note: right_status defaults to notice severity)
+    if [ ! "${DEBUG-}" ] && [ "$verbosity" -lt "$1" ]; then return 0; fi
+
+    # note: legacy right_status used d_do to make its use of CUF severity-aware,
+    #   but d_do discards its the exit status of the command(s) it runs;
+    # so this helper for the modernized right_status calls a modernized CUF directly
+
+    # initialize localized variables
+    _rsp_rc=0; _rsp_width=80; _rsp_move=0
+
+    # capture termwidth output, if termwidth fails, assign _rsp_rc bit 5 (binary value 32)
+    _rsp_width=$(termwidth) || _rsp_rc=32
+    # reject empty, zero-prefixed, nondecimal and seven-digit or longer terminal widths;
+    case $_rsp_width in
+        ''|0*|*[!0-9]*|???????*) _rsp_rc=32 ;;
+    esac
+    # fall back to 80 if termwidth failed, but keep bit 5 assigned, to preserve that status
+    if [ "$_rsp_rc" -ne 0 ]; then _rsp_width=80; fi
+
+    # return to the left margin, to prepare for deterministic movement to the right
+    printf '\r' || _rsp_rc=32
+    # allow direct error output in the rare event that printf fails
+    # ( e.g. fd 1 fails to write b/c of broken pipe, closed fd, fs error, etc)
+
+    # calculate the cell-position that is seven cells from the right margin,
+    # (leaving room to display status);
+    _rsp_move=$(( _rsp_width - 7 ))
+
+    # if the screen is wide enough to do so, move to the calculated position with CUF
+    if [ "$_rsp_move" -gt 0 ]; then CUF "$_rsp_move" || _rsp_rc=32; fi
+    # allow direct error output in the rare event that CUF (printf) fails
+    # ( e.g. fd 1 fails to write b/c of broken pipe, closed fd, fs error, etc)
+
+
+    # replace $1 (LEVEL) input parameter with the saved result code so unset
+    # can clear the shared scratch names without losing the return value
+    set -- "$_rsp_rc"
+    unset _rsp_rc _rsp_width _rsp_move
+    return "$1"
+}
+# @usage _rs_position LEVEL
+# @ret 32 for an observed width or cursor fault, 0 on success or suppression
+# @deps termwidth, CUF, printf
+# @vars QUIET, INTERACTIVE, DEBUG, verbosity
+
+right_status() # (POSIX) output action status near right margin; retrun action, reporting faults
+{
+    # only a standalone help request bypasses ordinary processing;
+    # preserve the previous operation and return the help write status
+    case $#:${1-} in
+        1:-h|1:--help)
+            _aar_help right_status
+            return "$?" ;;
+    esac
+
+    # this function uses up to three input positional parameters -
+    #   $1 = MODE (--no-diagnose or --diagnose)(defaults to --no-diagnose)
+    #   $2 = STATUS
+    #   $3 = LEVEL (defaults to notice)
+    # this function assigns three positional parameters to retain callback-safe values for -
+    #   $1 = $_rs_mode
+    #   $2 = $rs_ret - 8 bit bitmask
+    #   $3 = $rs_detail - global additional status information
+
+    # initialize localized scratch variables
+    _rs_mode=--no-diagnose
+
+    # initialize global variables which will intentionally not be unset --
+    rs_ret=0 rs_detail=0
+
+    # start fresh. Consume an optional mode with shift so
+    # STATUS and LEVEL always occupy $1 and $2 after option parsing
+    case ${1-} in --no-diagnose|--diagnose) _rs_mode=$1; shift ;; esac
+
+    # read severity LEVEL from $2, default to notice
+    _rs_level=${2:-$notice}
+
+    # guard: reject a malformed status (gives no evidence about the action)
+    # For a valid status keep bit 0 even if the severity also proves invalid
+    if ! isbyte_val "${1-}"; then
+        # set bit 2 (binary value 4) - "invalid status"
+        rs_ret=4
+    else
+        # it is a number 0-255, but if it is non-zero then it is an error code
+        if [ "$1" != 0 ]; then rs_ret=1; fi   # set bit 0 (binary value 1) - "action failed"
+
+        # if the assigned severity level is other than 0-7, then also
+        # set bit 6 (binary value 64) with bitwise OR - "invalid level"
+        case $_rs_level in [0-7]) ;; *) rs_ret=$(( rs_ret | 64 )) ;; esac
+    fi
+
+    # only rs_ret 0 and 1 represent valid input to this block
+    # (invalid status and invalid level will bypass)
+    if [ "$rs_ret" -le 1 ]; then
+        _rs_payload=''   # (re) initialize payload
+        # call _rs_indicator to pick what payload will be used to display status
+        # (a missing glyph still leaves ASCII text)
+        # if _rs_indicator fails then bitwise OR in its exit status
+        # (do this immediately, before $? changes)
+        # (the only non-zero return from _rs_indicator presently is 8 (bit 3) "missing glyph")
+        _rs_indicator "$1" || rs_ret=$(( rs_ret | $? ))
+
+        # check the content before adding brackets;
+        # an empty payload has no indicator to position or send
+        if [ -z "$_rs_payload" ]; then
+            # if payload is empty, use bitwise OR to set bit 1 (binary value 2) - "construction failed"
+            rs_ret=$(( rs_ret | 2 ))
+        else
+            # call _rs_position to move the cursor to where the status should be displayed
+            # if _rs_position failes, use bitwise OR to set bit 5
+            # (binary value 32) - "positioning failed"
+            _rs_position "$_rs_level" || rs_ret=$(( rs_ret | 32 ))
+
+            # if LOGGING is $TRUE and loglevel exceeds assigned severity, then
+            # check if log is writable, otherwise j_msg may fall back to stdout
+            if [ "${LOGGING-}" ] && [ "$loglevel" -ge "$_rs_level" ]; then
+                # test logFile writabiltiy in a subshell to confine redirection errors;
+                # note: opening for append may create a file but cannot prove delivery;
+                # if the test fails, use bitwise OR to set bit 4
+                # (binary value 16) - "log access failed"
+                ( : 2>/dev/null >> "$logFile" ) || rs_ret=$(( rs_ret | 16 ))
+            fi
+
+            # replace $1 (STATUS) with $_rs_mode to persist under callback;
+            # replace $2 (LEVEL) with the saved $rs_ret result code so unset
+            # can clear the shared scratch name without losing the return value
+            # save $3 (detail) to persist under callback across possible j_msg error capture
+            set -- "$_rs_mode" "$rs_ret" 0
+
+            # call j_msg to render the status indicator on the right
+            # if it fails, use bitwise OR to rebuild bitmask $2 ($rs_ret)
+            #    w bit 7 set (binary value 128) - "emission failure"
+            # and set $3 (detail) bit 9 (binary value 512) - "indicator write failure";
+            #    note: setting $3 to 512 sufices here b/c no other operation has set $3
+            #    (no other $3 bits to OR with)
+            j_msg "-$_rs_level" -m -p -t -N -- "${BBon}[ $_rs_payload ${BBon}]${Boff}" ||
+                set -- "$1" "$(( $2 | 128 ))" 512
+
+            # restore mode, bitmask, and detail (in case modified by nested callback)
+            _rs_mode=$1 rs_ret=$2 rs_detail=$3
+        fi
+    fi
+
+    # all paths now save the same three slots, even invalid input
+    # diagnostics can run another report and overwrite rs_ret
+    set -- "$_rs_mode" "$rs_ret" "$rs_detail"
+
+    # unset localized scratch variables
+    unset _rs_mode _rs_level _rs_payload
+
+    # if diagnostics are enabled, then call _aar_diagnose -> decode_right_status to
+    # generate output explaining all codes found in the bitmask
+    if [ "$1" = --diagnose ]; then
+        # if diagnostics fail, set $3 (details) bit 11 (binary value 2048) - "diagnostic delivery failure"
+        # format: _aar_diagnose MASK DETAIL ANNOUNCE_RC RESULT_LINE_RC
+        # (there is no ANNOUNCE_RC or RESULT_LINE_RC in this case, so set those inputs = 0)
+        _aar_diagnose "$2" "$3" 0 0 || set -- "$1" "$2" "$(( $3 | 2048 ))"
+    fi
+
+    # restore this call's bitmask and detail after any nested callbacks
+    rs_ret=$2 rs_detail=$3
+    return "$rs_ret"
+}
+# @usage right_status [--no-diagnose|--diagnose] STATUS [LEVEL]
+# @opts -h or --help alone prints help and preserves operational results
+# @args Canonical 0..255 status, severity 0..7 (default notice)
+# @ret rs_ret combines the flags below. Zero means all flags are clear
+# @cont  bit 0 (1) action
+# @cont  bit 1 (2) construction
+# @cont  bit 2 (4) invalid status
+# @cont  bit 3 (8) missing glyph
+# @cont  bit 4 (16) log access
+# @cont  bit 5 (32) positioning
+# @cont  bit 6 (64) invalid level
+# @cont  bit 7 (128) emission failure
+# @vars rs_detail - carries flags outside the returned byte
+# @cont structure is common to rs_detail and hr_detail
+# @cont * indicates bits used by this function
+# @cont  bit 8 (256) descriptive emission failure
+# @cont  * bit 9 (512) indicator failure
+# @cont  bit 10 (1024) inconsistent action bit
+# @cont  * bit 11 (2048) diagnostic delivery failure
+# @deps isbyte_val, _rs_indicator, _rs_position, j_msg, _aar_diagnose
+# @req Initialized header, including logFile when logging is enabled.
+# @rule The diagnostic option adds diagnostics without changing the return mask
+
+_hr_emit() # (POSIX) helper to emit text without prefix, timestamp or newline
+{
+    # this function uses four three input positional parameters -
+    #   $1 = STATUS
+    #   $2 = OK - text to print if describing success
+    #   $3 = FAIL - text to print if describing failure
+    #   $4 = LEVEL (defaults to notice)
+    # this function assigns two positional parameters to retain callback-safe values for -
+    #   $1 = $he_mask - 8 bit bitmask
+    #   $2 = colored descriptive text, padded and parenthetically enveloped
+
+    # choose the message for the actual outcome;
+    # the {var:-default} action assigns default if var is empty or unset;
+    # handle_result (caller) has already checked the separate suppression request
+    if [ "$1" = 0 ]; then
+        _he_text="${2:-success!}"
+        _he_color="$BGon"
+    else
+        _he_text="${3:-error!}"
+        _he_color="$BRon"
+    fi
+
+    # use emit directly to keep the description on the current line;
+
+    # levels 0 to 4 select stderr; 5-7 select stdout
+    # (via emit global bitmask offset)
+    if [ "$4" -le 4 ]; then _he_dest=$STDERR; else _he_dest=$STDOUT; fi
+
+    # set policy bits in the bitmask used by emit
+    # (single bits are set directly with bitwise OR,
+    #  but the three-bit severity level [$4] (binary 0-7) is shifted
+    #  into its reserved emit bitmask locations before the
+    #  bitwise OR sets these policy bits)
+    _he_mask=$(( _he_dest | INTERPRET | CONDITIONAL | ($4 << SEVERITY_OFFSET) ))
+
+    # add these policies separately, if requested by environment variables;
+    # emit reads its bitmask and behaves accordingly, thus deciding whether
+    # to emit output and to which output stream(s)
+    if [ "${LOGGING-}" ]; then _he_mask=$(( _he_mask | LOG )); fi
+    if [ "${DEBUG-}"   ]; then _he_mask=$(( _he_mask | FORCE )); fi
+    if [ "${QUIET-}"   ]; then _he_mask=$(( _he_mask | SILENCE )); fi
+
+    # replace $1 (LEVEL) input parameter with the saved result code so unset
+    # can clear the shared scratch names without losing the return value
+
+    # replace the four input positional parameters with the two arguments emit needs,
+    # so these can be unset before the emit call, thus enabling the function to
+    # return emit's exit status; $1 is the mask, and
+    # $2 is one colored string including its leading space and parentheses
+    set -- "$_he_mask" " (${_he_color}${_he_text}${Boff})"
+
+    # cleanup runs first so the final command returns emit's exit status
+    unset _he_text _he_color _he_dest _he_mask
+    emit "$1" "$2"
+}
+# @usage _hr_emit STATUS OK FAIL LEVEL
+# @ret Raw emit status
+# @deps emit
+# @vars Header destination, color, severity and policy constants
+
+handle_result() # (POSIX) print surveilled outcome; call right_status with result
+{
+    # only a standalone help request bypasses ordinary processing;
+    # preserve the previous operation and return the help write status
+    case $#:${1-} in
+        1:-h|1:--help)
+            _aar_help handle_result
+            return "$?" ;;
+    esac
+
+    # this function uses up to five input positional parameters -
+    #   $1 = MODE (--no-diagnose or --diagnose)(defaults to --no-diagnose)
+    #   $2 = STATUS
+    #   $3 = OK - text to print if describing success
+    #   $4 = FAIL- text to print if describing failure
+    #   $5 = LEVEL (defaults to notice)
+    # this function assigns six positional parameters to retain callback-safe values for -
+    #   (set -- "$_hr_mode" "$1" "$_hr_level" "$hr_ret" "${2-}" "${3-}")
+    #   $1 = $_hr_mode
+    #   $2 = input STATUS - 8 bit bitmask
+    #   $3 = input LEVEL
+    #   $4 = expected action bit (based on actual surveilled result)
+    #   $5 = OK - text to print if describing success
+    #   $6 = FAIL- text to print if describing failure
+    # After descriptive text is emitted, positional parameters are re-used -
+    #  keeping the first four and assigning $5 with descriptive text message
+    #   (set -- "$1" "$2" "$3" "$4" "$hr_text_rc")
+    # Then, prior to calling _aar_diagnose under --diagnose, they are re-used again -
+    #   (set -- "$_hr_mode" "$hr_ret" "$hr_detail" "$hr_action_rc" "$hr_rs_ret" "$hr_text_rc")
+    #   $1 = $_hr_mode
+    #   $2 = $hr_ret - the function's updated bitmask
+    #   $3 = $hr_detail - additional status info beyond 8 bit bitmask
+    #   $4 = $hr_action_rc - the saved original actual exact surveilled action exit status
+    #   $5 = $hr_rs_ret - the exit status returned by right_status
+    #   $6 = $hr_text_rc - exit status of printing descriptive text message
+
+    # (re)initialize published global values; these will not be unset below;
+    # they are shared values;
+    # empty means no valid action or no text attempt;
+    # a numeric zero for text means the attempt succeeded
+    hr_ret=0; hr_rs_ret=0; hr_detail=0; hr_text_rc=''; hr_action_rc=''
+
+    # (re) initialize localized variables
+    _hr_mode=--no-diagnose; _hr_outcome_text=''; _hr_level=''
+
+    # shift removes only a recognized mode, so this leaves
+    # status, ok_msg, err_msg, and severity in the original legacy order
+    case "${1-}" in --no-diagnose|--diagnose) _hr_mode=$1; shift ;; esac
+
+    # assign severity level (defalt to notice)
+    _hr_level=${4:-$notice}
+
+    # reject invalid input before selecting text or positioning a cursor
+    # (note: if $1 is unset this makes it empty, which will fail isbyte_val)
+    if ! isbyte_val "${1-}"; then
+        # $1 is not a number between 0-255; set bit 2 (binary value 4) - "invalid status"
+        hr_ret=4
+    else
+        # save the actual exact action exit status separately from its single failure bit;
+        hr_action_rc="$1"
+        # if the surveilled exit status is non-zero, then set bit 0
+        #   (binary value 1) - "action failed"
+        if [ "$1" != 0 ]; then hr_ret=1; fi
+        # if severity level is other than 0-7, use bitwise OR to set bit 6
+        #   (binary value 64) - "invalid level"
+        case "$_hr_level" in [0-7]) ;; *) hr_ret=$(( hr_ret | 64 )) ;; esac
+    fi
+
+    # only hr_ret 0 and 1 represent valid input to this block
+    # (invalid status and invalid level will bypass)
+    if [ "$hr_ret" -le 1 ]; then
+        # expand the old arguments before replacing them;
+        # Save $1 mode, $2 action, $3 level, $4 expected action bit, $5 OK and $6 FAIL
+        # for example, 42 with no other args gives --no-diagnose 42 5 1 "" ""
+        # the ${var-} action expands $2, $3 to empty if unset
+        set -- "$_hr_mode" "$1" "$_hr_level" "$hr_ret" "${2-}" "${3-}"
+
+        # assign descriptinve _hr_outcome_text according to surveilled action exit status ($2)
+        if [ "$2" = 0 ]; then _hr_outcome_text="$5"; else _hr_outcome_text="$6"; fi
+
+        # caller may pass quoted "$no_msg" (' \b') to suppress output of descriptive text;
+        # an unquoted $no_msg will lose its leading space when expanded, and thus fail to match below;
+        # for defaults. Capture a failed write before another command runs
+        if [ "$_hr_outcome_text" = "$no_msg" ]; then
+            hr_text_rc=''
+        # if not suppressed, call _hr_emit STATUS OK FAIL LEVEL
+        elif _hr_emit "$2" "$5" "$6" "$3"; then
+            # if _hr_emit succeeded capture exit status 0
+            hr_text_rc=0
+        else
+            # if _hr_emit failed capture non-zero exit status
+            hr_text_rc=$?
+        fi
+
+        # keep slots 1 to 4 and replace both messages with $5 text status;
+        # the right_status child runs with diagnostics disabled so only this caller may diagnose
+        set -- "$1" "$2" "$3" "$4" "$hr_text_rc"
+
+        # call right_status STATUS LEVEL, and immediately save its exit status in hr_rs_ret
+        if right_status "$2" "$3"; then hr_rs_ret=0; else hr_rs_ret=$?; fi
+
+        # restore mode and published global values which may have been rewritten by callback
+        _hr_mode=$1 hr_action_rc=$2 hr_text_rc=$5 hr_detail=$rs_detail
+
+    #   $4 = expected action bit (based on actual surveilled result)
+
+        # assign hr_ret using bits 1-7 from right_status (hr_rs_ret),
+        #    selected by bitwise AND with bits 1-7 (binary 11111110 = 254),
+        # but then use bitwise OR to substitute action bit 0 with saved $4
+        #    (based on saved actual surveilled result)
+        hr_ret=$(( (hr_rs_ret & 254) | $4 ))
+        # record any disagreement on action bit between rs and hr, in detail bit 10
+        #    (binary value 1024) - "inconsistent action bit"
+        if [ "$(( hr_rs_ret & 1 ))" -ne "$4" ]; then hr_detail=$(( hr_detail | 1024 )); fi
+
+        # count skipped text as zero (successful emission exit) for this test alone;
+        # a write fault sets bit 7 (128) in the return mask and bit 8 (256) in detail;
+        # for example, a surveilled action exit status of 42 with right_status child bitmask 1,
+        # but then a failed emission of descriptive text yields hr_ret 129 and hr_detail 256
+        if [ "${hr_text_rc:-0}" -ne 0 ]; then
+            # descriptive text emission failed, so set hr_ret bit 7 (binary value 128) - "emission failure"
+            hr_ret=$(( hr_ret | 128 ))
+            # also set hr_detail bit 8 (binaray value 256) - "descriptive emission failure"
+            hr_detail=$(( hr_detail | 256 ))
+        fi
+    fi
+    # re-set positinal parameters to freeze $1 mode, $2 combined mask, $3 detail,
+    # $4 exact action, $5 child mask and $6 text status;
+    # a diagnostic callback may overwrite every shared result;
+    set -- "$_hr_mode" "$hr_ret" "$hr_detail" "$hr_action_rc" "$hr_rs_ret" "$hr_text_rc"
+
+    # unset localized scratch variables
+    unset _hr_mode _hr_level _hr_outcome_text
+
+    # if diagnostics are enabled, then call _aar_diagnose -> decode_right_status to
+    # generate output explaining all codes found in the bitmask
+    if [ "$1" = --diagnose ]; then
+        # call _aar_diagnose MASK DETAIL ANNOUNCE_RC RESULT_LINE_RC
+        # (if it fails, change only $3 - set bit 11 (2048) - "diagnostic delivery failure")
+        _aar_diagnose "$2" "$3" 0 0 || set -- "$1" "$2" "$(( $3 | 2048 ))" "$4" "$5" "$6"
+    fi
+
+    # restore (re-publish) this call's results before returning the combined mask
+    hr_ret=$2 hr_detail=$3 hr_action_rc=$4 hr_rs_ret=$5 hr_text_rc=$6
+
+    return "$hr_ret"
+}
+# @usage handle_result [--no-diagnose|--diagnose] STATUS [OK [FAIL [LEVEL]]]
+# @opts -h or --help alone prints help and preserves operational results
+# @args Empty text selects defaults. Quote "$no_msg" to skip text only
+# @ret hr_ret preserves the action bit and combines right_status faults with
+# @append bit 7 (128) for text failure; zero means all flags are clear
+# @cont  bit 0 (1) action
+# @cont  bit 1 (2) construction
+# @cont  bit 2 (4) invalid status
+# @cont  bit 3 (8) missing glyph
+# @cont  bit 4 (16) log access
+# @cont  bit 5 (32) positioning
+# @cont  bit 6 (64) invalid level
+# @cont  bit 7 (128) emission failure
+# @vars hr_action_rc is empty for invalid status, hr_text_rc for skipped text
+# @cont hr_rs_ret is the raw child mask, zero when validation skips it
+# @cont  hr_detail - carries flags outside the returned byte
+# @cont structure is common to rs_detail and hr_detail
+# @cont * indicates bits used by this function
+# @cont  bit 8 (256) descriptive emission failure
+# @cont  bit 9 (512) indicator failure copied from rs_detail
+# @cont  bit 10 (1024) inconsistent action bit
+# @cont  bit 11 (2048) diagnostic delivery failure
+# @deps isbyte_val, _hr_emit, right_status, _aar_diagnose
+# @rule Save the original action status separately when applying caller policy.
+
+_aar_invoke() # (POSIX) j_aar helper to dispatch literal action arguments in the current shell
+{
+    # the first nine words hold announcement status, diagnostic, before, after,
+    # descriptive, OK, FAIL, level and label; drop them from this copy only
+    # "$@" now starts with the command
+    shift 9
+
+    # run COMMAND [ARGS...] without eval or a subshell so argument boundaries
+    # and ordinary shell effects survive
+    "$@"
+}
+# @usage _aar_invoke ANN DIAGNOSTIC BEFORE AFTER DESCRIPTIVE OK FAIL LEVEL LABEL COMMAND [ARGS...]
+# @ret Original action status
+# @warn Guarded functions must explicitly propagate internal failures.
+
+_aar_finish() # (POSIX) j_aar helper to report completed action, publish outcomes
+{
+    # this function uses eight input positional parameters -
+    #   $1 = action - exit status of surveilled command
+    #   $2 = announcement - j_msg announcement message exit status (empty if skipped)
+    #   $3 = line status - j_msg results announcement exit status (empty if skipped)
+    #   $4 = DIAGNOSTIC (Joetoo pseudoboolean, defaults to FALSE)
+    #   $5 = DESCRIPTIVE (Joetoo pseudoboolean, defaults to TRUE)
+    #   $6 = OK- text to print if describing success
+    #   $7 = FAIL- text to print if describing failure
+    #   $8 = LEVEL (severity)
+    # this function assigns positional parameters to retain callback-safe values for -
+    #   after handle_result or right_status --
+    #   (set -- "$1" "$2" "$3" "$4" "$?" "$hr_detail" or "$rs_detail")
+    #   keeps $1-$4 as above
+    #   $5 = new reporting bitmask
+    #   $6 = new reporting detail
+
+    # call handle_result STATUS OK FAIL LEVEL for descriptive reporting
+    # or call right_status STATUS LEVEL directly for indicator-only reporting
+    # (default to no diagnostics in the child so j_aar owns diagnostics);
+    # after, keep slots 1 to 4 and replace 5 to 8 with the returned
+    # status (0 or $?) bitmask and detail.
+    if [ "$5" ]; then
+        if handle_result "$1" "$6" "$7" "$8"; then
+            set -- "$1" "$2" "$3" "$4" 0 "$hr_detail"
+        else
+            set -- "$1" "$2" "$3" "$4" "$?" "$hr_detail"
+        fi
+    else
+        if right_status "$1" "$8"; then
+            set -- "$1" "$2" "$3" "$4" 0 "$rs_detail"
+        else
+            set -- "$1" "$2" "$3" "$4" "$?" "$rs_detail"
+        fi
+    fi
+
+    # Record a missing or spurious action bit on either reporting path.
+    # handle_result already corrects this bit and records its disagreement;
+    # for the direct path retain the raw mask and add bit 10 (1024) to detail.
+    if [ "$(( $5 & 1 ))" -ne "$(( $1 != 0 ))" ]; then
+        set -- "$1" "$2" "$3" "$4" "$5" "$(( $6 | 1024 ))"
+    fi
+
+    # call _aar_diagnose MASK DETAIL ANNOUNCE_RC RESULT_LINE_RC
+    # note that the diagnostic treats a skipped announcement or result line
+    # as equivalent to emit exit status 0 (thus ${2:-0} and ${3:-0});
+    # on failure keep slots 1 to 5 and add bit 11 (2048) to detail in $6
+    if [ "$4" ]; then
+        _aar_diagnose "$5" "$6" "${2:-0}" "${3:-0}" ||
+            set -- "$1" "$2" "$3" "$4" "$5" "$(( $6 | 2048 ))"
+    fi
+
+    # publish global values after callbacks;
+    aar_action_rc=$1 aar_announce_rc=$2 aar_result_line_rc=$3
+    aar_report_ret=$5 aar_detail=$6
+
+    # example: an action returning 42 predicts mask 1;
+    # mask 129 therefore means reporting also failed;
+    aar_expected_rc=0
+    # publish the expected action bit value (0/1) according to the surveilled
+    # command's exit status (zero/non-zero)
+    if [ "$aar_action_rc" -ne 0 ]; then aar_expected_rc=1; fi
+
+    aar_report_fault=0
+    # if the mask returned by the reporter differs from the expected result there must have been a reporting fault,
+    # but a corrected low bit can hide disagreement, so check detail bit 10 as well
+    if [ "$aar_report_ret" -ne "$aar_expected_rc" ] || [ "$(( aar_detail & 1024 ))" -ne 0 ]; then
+        aar_report_fault=1
+    fi
+
+    # return the actual surveilled exit status (42 in example above);
+    # only a successful action can become status 1 because of a primary reporting fault;
+    # secondary diagnostic trouble stays in detail so it cannot change retry policy
+    aar_ret=$aar_action_rc
+    if [ "$aar_ret" -eq 0 ]; then
+        if [ "$aar_report_fault" -ne 0 ] || [ "${aar_announce_rc:-0}" -ne 0 ] ||
+           [ "${aar_result_line_rc:-0}" -ne 0 ]; then
+            aar_ret=1
+        fi
+    fi
+    return "$aar_ret"
+}
+# @usage _aar_finish ACTION ANN LINE DIAGNOSTIC DESCRIPTIVE OK FAIL LEVEL
+# @ret Action status first, otherwise 1 for primary presentation failure or 0
+# @vars Publishes j_aar results from the private invocation frame.
+# @deps handle_result, right_status, _aar_diagnose
+# @note _aar_finish is just a helper - j_aar makes its own decision with
+# @append access to global published results
+
+j_aar() # (POSIX) Announce, execute exactly once and report result of surveilled action
+{
+    # only a standalone help request bypasses ordinary processing;
+    # preserve the previous operation and return the help write status
+    case $#:${1-} in
+        1:-h|1:--help)
+            _aar_help j_aar
+            return "$?" ;;
+    esac
+
+    # clear the preceding call's results
+    aar_ret=0 aar_report_ret=0 aar_detail=0
+    aar_action_rc='' aar_announce_rc='' aar_result_line_rc=''
+    aar_expected_rc='' aar_report_fault=''
+
+    # consume optional independent flags and shift for each so that afterward,
+    # positional parameters begin: LEVEL LABEL COMMAND [ARGS...]
+    # TRUE is nonempty (0), FALSE is empty; test them as strings, not numbers
+    _aar_DIAGNOSTIC=$FALSE
+    _aar_ANN_BEFORE=$TRUE
+    _aar_ANN_AFTER=$TRUE
+    _aar_DESCRIPTIVE=$TRUE
+
+    # Remember the explicit choice in each pair separately from its default.
+    # Repeating the same choice is harmless; contradictory choices are misuse.
+    # No callbacks run until all options are parsed and the choices are saved.
+    _aar_seen_diag='' _aar_seen_before='' _aar_seen_after='' _aar_seen_desc=''
+    while [ "$#" -gt 0 ]; do
+        case $1 in
+            --diagnose|--no-diagnose)
+                if [ "$_aar_seen_diag" ] && [ "$_aar_seen_diag" != "$1" ]; then aar_ret=2; fi
+                _aar_seen_diag=$1
+                if [ "$1" = --diagnose ]; then _aar_DIAGNOSTIC=$TRUE; else _aar_DIAGNOSTIC=$FALSE; fi ;;
+            --before|--no-before)
+                if [ "$_aar_seen_before" ] && [ "$_aar_seen_before" != "$1" ]; then aar_ret=2; fi
+                _aar_seen_before=$1
+                if [ "$1" = --before ]; then _aar_ANN_BEFORE=$TRUE; else _aar_ANN_BEFORE=$FALSE; fi ;;
+            --after|--no-after)
+                if [ "$_aar_seen_after" ] && [ "$_aar_seen_after" != "$1" ]; then aar_ret=2; fi
+                _aar_seen_after=$1
+                if [ "$1" = --after ]; then _aar_ANN_AFTER=$TRUE; else _aar_ANN_AFTER=$FALSE; fi ;;
+            --descriptive|--no-descriptive)
+                if [ "$_aar_seen_desc" ] && [ "$_aar_seen_desc" != "$1" ]; then aar_ret=2; fi
+                _aar_seen_desc=$1
+                if [ "$1" = --descriptive ]; then _aar_DESCRIPTIVE=$TRUE; else _aar_DESCRIPTIVE=$FALSE; fi ;;
+            *) break ;;
+        esac
+        shift
+    done
+    unset _aar_seen_diag _aar_seen_before _aar_seen_after _aar_seen_desc
+
+    # after shifts, this function uses three or more input positional parameters -
+    #   $1 = LEVEL
+    #   $2 = LABEL
+    #   $3 = COMMAND
+    #   $4+ = [ARGS...]
+    # this function assigns positional parameters to retain callback-safe values as outlined below
+
+    # reject severity level other than 0-7;
+    case ${1-} in [0-7]) ;; *) aar_ret=2 ;; esac
+
+    # At least one announcement must accompany either kind of report.
+    if [ ! "$_aar_ANN_BEFORE" ] && [ ! "$_aar_ANN_AFTER" ]; then aar_ret=2; fi
+
+    # (require a level, label and command before printing or running)
+    if [ "$#" -lt 3 ] || [ "$aar_ret" -ne 0 ]; then
+        unset _aar_DIAGNOSTIC _aar_ANN_BEFORE _aar_ANN_AFTER _aar_DESCRIPTIVE
+        aar_ret=2
+        printf '%s\n' \
+            'j_aar [--diagnose|--no-diagnose] [--before|--no-before] [--after|--no-after]' \
+            '      [--descriptive|--no-descriptive] LEVEL LABEL COMMAND [ARGS...]' >&2 || :
+        # return aar_ret = 2 with empty aar_action_rc to distinguish invalid options or severity
+        # (misuse) from an action exit of 2
+        return "$aar_ret"
+    fi
+
+    # example call with optional arguments already consumed
+    # j_aar --diagnose --no-after 5 check test -r "two words"
+    # the remaining list is LEVEL=5, LABEL=check, COMMAND=test, -r, "two words"
+    # prepend $1 diagnostic, $2 before, $3 after, $4 descriptive, $5 OK and $6 FAIL to that list
+    # $7 is now level, $8 label and $9 onward the command and arguments
+    # saving both messages prevents a nested action changing those choices
+
+    # After assigning input parameters, the function prepends the four flags, OK and FAIL
+    # (LEVEL, LABEL, COMMAND, [ARGS...] convey with "$@"
+    set -- "$_aar_DIAGNOSTIC" "$_aar_ANN_BEFORE" "$_aar_ANN_AFTER" "$_aar_DESCRIPTIVE" \
+        "${aar_ok_msg-}" "${aar_err_msg-}" "$@"
+    #   $1 = DIAGNOSTIC
+    #   $2 = BEFORE
+    #   $3 = AFTER
+    #   $4 = DESCRIPTIVE
+    #   $5 = OK- text to print if describing success
+    #   $6 = FAIL- text to print if describing failure
+    #   $7 = LEVEL - severity (required)
+    #   $8 = LABEL - announcement of action to be surveilled
+    #   $9 = COMMAND - command to be executed
+    #   ${10}+ = [ARGS...] - zero+ arguments for command
+
+    # unset scratch variables used to transfer optional input parameters
+    unset _aar_DIAGNOSTIC _aar_ANN_BEFORE _aar_ANN_AFTER _aar_DESCRIPTIVE
+
+    # A before-only layout means the surveilled command is expected or intended
+    # to generate no output, so j_aar makes an announcement with no newline, to keep
+    # the line open, pending collection of the command's result and reporting thereof
+    # Note: j_aar does not redirect the command to silence its output;
+    # thus, if the surveilled action is expected to print, enable the after announcement.
+
+    # prepend the announcement status. "$@" copies every old slot one position right;
+    # in else, expand $? immediately; the command now starts at $10,
+    # (which explains shift 9 in _aar_invoke). An empty status means no attempt.
+    if [ ! "$2" ]; then
+        set -- '' "$@"
+    elif [ "$3" ]; then
+        if j_msg "-${7}" -p -- "${8}"; then set -- 0 "$@"; else set -- "$?" "$@"; fi
+    else
+        # Open the line for the result of a before-only action.
+        if j_msg "-${7}" -n -p -- "${8}"; then set -- 0 "$@"; else set -- "$?" "$@"; fi
+    fi
+    # After the optional initial announcement, the function prepends its status
+    #   $1 = announcement j_msg exit status (empty if skipped)
+    #   $2 = DIAGNOSTIC
+    #   $3 = BEFORE
+    #   $4 = AFTER
+    #   $5 = DESCRIPTIVE
+    #   $6 = OK- text to print if describing success
+    #   $7 = FAIL- text to print if describing failure
+    #   $8 = LEVEL - severity (required)
+    #   $9 = LABEL - announcement of action to be surveilled
+    #   ${10} = COMMAND - command to be executed
+    #   ${11}+ = [ARGS...] - zero+ arguments for command
+
+    # run once even if the announcement failed;
+    # save the action status first and keep just the old nine bookkeeping fields, dropping the command and its args
+    # The new order is action, announcement, diagnostic, before, after, descriptive, OK, FAIL, level and label
+    if _aar_invoke "$@"; then
+        set -- 0 "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9"
+    else
+        set -- "$?" "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9"
+    fi
+    # After running the command, the function prepends the command's exit status,
+    #   and drops the command and its arguments
+    #   $1 = action status - exit status of surveilled command
+    #   $2 = announcement j_msg exit status
+    #   $3 = DIAGNOSTIC
+    #   $4 = BEFORE
+    #   $5 = AFTER
+    #   $6 = DESCRIPTIVE
+    #   $7 = OK- text to print if describing success
+    #   $8 = FAIL- text to print if describing failure
+    #   $9 = LEVEL - severity (required)
+    #   ${10} = LABEL - announcement of action to be surveilled
+
+    # with both announcements enabled, the model is -
+    # j_msg <announcement>
+    # result=0; <command runs verbosely> || result=$?
+    # j_msg -n <announcement; result:> (leaves line open)
+    # >>> so, when after is enabled record the "result label's" own status
+    #   as well as the result of the surveilled command <<<
+    #
+    # but in the before-only layout, the model is -
+    # j_msg -n <announcement>
+    # result=0; <command runs silently> || result=$?
+    # handle_result "$result" ... or right_status "$result" ...
+    # so there is no second j_msg and thus an empty "line status" means no extra line was attempted
+    # With after only, the first announcement is skipped and the result line
+    # is opened after the action, before either reporter closes it.
+
+    if [ ! "$5" ]; then
+        _aar_line=''   # no after announcement - otherwise add one here and collect its status
+    elif j_msg "-${9}" -p -n -- "${10} result:"; then
+        _aar_line=0
+    else
+        _aar_line=$?
+    fi
+    # insert line status at $3 and drop before, after and label
+    set -- "$1" "$2" "$_aar_line" "$3" "$6" "$7" "$8" "$9"
+    #   $1 = action status - exit status of surveilled command
+    #   $2 = announcement j_msg exit status (empty if skipped)
+    #   $3 = _aar_line - exit status of results announcement (if applicable)
+    #   $4 = DIAGNOSTIC
+    #   $5 = DESCRIPTIVE
+    #   $6 = OK- text to print if describing success
+    #   $7 = FAIL- text to print if describing failure
+    #   $8 = LEVEL - severity (required)
+
+    # unset the temporary scratch variable used to collect the result announcement status
+    unset _aar_line
+
+    # pass action, announcement, line status, diagnostic, descriptive, OK, FAIL and level to _aar_finish
+    # (its final status becomes the return value of j_aar)
+    _aar_finish "$@"
+}
+# @usage j_aar [--diagnose|--no-diagnose] [--before|--no-before] [--after|--no-after]
+# @append [--descriptive|--no-descriptive] LEVEL LABEL COMMAND [ARGS...]
+# @opts -h or --help alone prints help and preserves operational results
+# @args LEVEL 0..7, one label and literal command argv
+# @opts Default --no-diagnose --before --after --descriptive. Use --no-after for quiet actions
+# @ret Action failure first, otherwise 1 for primary reporting failure or 0
+# @cont Usage errors (including contradictory options or no announcement) return 2 before execution
+# @vars aar_ret is the final status. aar_action_rc is the exact action result
+# @cont aar_report_ret and aar_detail preserve the reporting mask and detail of the chosen reporter
+# @cont aar_expected_rc is the expected action bit
+# @cont aar_report_fault flags an unexpected mask or action-bit mismatch
+# @cont aar_announce_rc and aar_result_line_rc record separate message writes; empty means skipped
+# @cont The caller supplies optional aar_ok_msg and aar_err_msg (descriptive reporting only)
+# @deps j_msg, _aar_invoke, _aar_finish
+# @warn Guard under set -e. Actions must return control to the shell
+# @ex j_aar --no-after 5 "Check access" test -r "two words"
+
 
 # @note -----[ Section 6.c.: Unicode/Emoji UI/Layout tools ]------------------------------------------------------
 
@@ -4642,6 +5813,62 @@ d_do() # (POSIX) IAW verbosity, execute complex (multi-command) jobs
 #   Guard 1 catches it. If they call d_do "" "$crit" (empty string command),
 #   Guard 4 processes it, shift happens, $# becomes 1, and eval "" runs safely
 
+d_do_argv() # (POSIX) Run literal arguments when the requested severity level is visible
+{
+    # this function requires two or more input positional parameters --
+    #   $1 = LEVEL (severity)
+    #   $2 = COMMAND
+    #   $3+ [ARGS...]
+
+    # publish a fresh state even when the request fails validation
+    # a command can itself return 2, so status alone cannot identify misuse
+    dda_ret=0 dda_state=invalid
+
+    # guard: reject too few args; empty command;
+    # ${2-} makes command empty (which fails) if unset
+    if [ "$#" -lt 2 ] || [ -z "${2-}" ]; then
+        dda_ret=2
+        return "$dda_ret"
+    fi
+    # reject severity or verbosity if either is other than 0-7
+    case $1:${verbosity-} in
+        [0-7]:[0-7]) ;;
+        *) dda_ret=2; return "$dda_ret" ;;
+    esac
+
+    # DEBUG bypasses the threshold only after the inputs are valid
+    # ${DEBUG-} assigns it $FALSE if unset
+    # skipped and successful commands both return zero
+    if [ ! "${DEBUG-}" ] && [ "$verbosity" -lt "$1" ]; then
+        dda_state=skipped   # will be reset to "ran" if that happened
+        return "$dda_ret"
+    fi
+
+    # discard the level. The new $1 names the command, even if it is the only word
+    shift
+
+    # quoted "$@" never interprets a command string;
+    # ("$@" treats each positional parameter as an already-tokenized, literal word
+    #  so it cannot contain syntax that requires parsing - like pipes, redirects, etc);
+    # save $? immediately and restore published global variable state after any nested call
+    if "$@"; then dda_ret=0; else dda_ret=$?; fi
+
+    ## shellcheck will complain dda_state is unused, but callers read
+    #  dda_state after return to distinguish a skipped command
+    # from one that ran successfully; both return zero
+    # shellcheck disable=SC2034
+    dda_state=ran
+    return "$dda_ret"
+}
+# @usage d_do_argv LEVEL COMMAND [ARGS...]
+# @args LEVEL and verbosity must each be one digit from 0 to 7
+# @ret Command status when dispatched, 0 if skipped, 2 on invalid input
+# @vars dda_ret holds the result. dda_state is invalid, skipped or ran
+# @cont Reads verbosity and DEBUG. A failed lookup still counts as ran
+# @rule Use a named function for compound work. Return failures explicitly
+# @warn Commands must return control. Guard nonzero results under set -e
+# @ex d_do_argv 5 CUF 10
+
 
 # @note =====[ Section 7: System, Net & LUKS ]========================================================================
 
@@ -4821,21 +6048,23 @@ format_warning() # (POSIX) issue a warning that the operation will destroy targe
   yn_prompt "$_fw_msg3"
   case "${answer}" in
     [yY]* ) j_msg "-${notice}" "Affirmative response from user; continuing"; fw_ret=0 ;;
-    [nN]* ) j_msg "-${err}" "Negative response from user; quitting"; fw_ret=0 ;;
-    * ) j_msg "-${err}" "invalid response to format_warning"; fw_ret=1 ;;
+    [nN]* ) j_msg "-${err}" "Negative response from user; quitting"; fw_ret=1 ;;
+    * ) j_msg "-${err}" "invalid response to format_warning"; fw_ret=2 ;;
   esac
-  unset -v _fw_msg1 _fw_msg2 _fw_msg_width _fw_msg3
-  return "$fw_ret" ; }
+  set -- "$fw_ret"
+  unset -v _fw_msg1 _fw_msg2 _fw_msg_width _fw_msg3 fw_ret
+  return "$1"
+}
 # @usage format_warning
 # @vars PN _fw_target_device answer (globals)
-# @ret 0: user confirmed; 1: user denied or invalid input
+# @ret 0: user confirmed; 1: user declined or 2: invalid response
 # @deps separator get_msg_len repeat yn_prompt j_msg "-${notice}" j_msg -${err}
 # @req requires _fw_target_device to be set globally or in caller scope
 # @warn this function will return 1 to trigger a die or exit in the caller
 # @note uses get_msg_len to strip non-printing chars
 
 wipe_device() # (LINUX) use dd to fill target device $1 with random data
-{ wd_ret=0
+{ wd_ret=0 _wd_rc=0
   [ -z "$1" ] && { j_msg "-${err}" "\$1 is null but must not be. Specify target_device"; return 1 ; }
   _wd_target_device="$1"
   [ -b "$_wd_target_device" ] || die "wipe_device: [$_wd_target_device] is not a block device"
@@ -4909,8 +6138,10 @@ wipe_device() # (LINUX) use dd to fill target device $1 with random data
   case "$_wd_res" in
     [yY]* )
       # be very sure
-      maybe_format_warning "$_wd_target_device"
-      handle_result $? "proceeding" "" || die "failed format warning somehow"
+      _wd_rc=0
+      maybe_format_warning "$_wd_target_device" || _wd_rc=$?
+      handle_result "$_wd_rc" "proceeding" "" || :
+      if [ "$_wd_rc" -ne 0 ]; then die "failed format warning somehow"; return 1; fi
       echo
       # OK - run it (in background, capturing its PID)
       # capture start time
@@ -5098,7 +6329,7 @@ _get_luks_edev_name()  # (POSIX) determine an edev name to use with this device
         ;;
     esac
     _glen_result=$?
-    handle_result "$_glen_result" "edev: ${_glen_myedev}" "" "$debug"
+    handle_result "$_glen_result" "edev: ${_glen_myedev}" "" "$debug" || :
     export edev="${_glen_myedev}"
 
     unset -v _glen_bn _glen_myedev _glen_tmp _glen_result _glen_dev_name
@@ -5125,22 +6356,26 @@ _unlock_device() # (POSIX) helper for unlock_luks_devices
 
     j_msg "-${info}" "calling _get_luks_edev_name \"$_ud_device\""
     # use _get_luks_edev_name in script_header_joetoo to id each _ud_device /dev/sdxn with corresponding name edxn
-    _get_luks_edev_name "$_ud_device"
+    _ud_result=0
+    _get_luks_edev_name "$_ud_device" || _ud_result=$?
     j_msg "-${info}" -n "Done with _get_luks_edev_name; result:"
-    handle_result $? "edev: $edev" "failed to determine edev name for device [$_ud_device]" "$info"
-    [ -z "$edev" ] && die "error: _get_luks_edev_name did not return a value for device [$_ud_device]"
+    handle_result "$_ud_result" "edev: ${edev-}" "failed to determine edev name for device [$_ud_device]" "$info" || :
+    if [ "$_ud_result" -ne 0 ] || [ -z "${edev-}" ]; then
+      die "error: _get_luks_edev_name did not return a value for device [$_ud_device]"
+      return 1
+    fi
 
     case "$_ud_method" in
         "prompt")
             j_msg "-${info}" -m "About to run cryptsetup luksOpen ${_ud_device} ${edev} with passphrase provided ..."
+            _ud_result=0
 #           this is no longer a f-ing "indented" heredoc '-' in <<-EOF tells it to ignore leading TABs (not spaces)
 #           cryptsetup luksOpen "${_ud_device}" "${_ud_edev}" <<-EOF  # can only be indented with tab characters
-cryptsetup luksOpen "${_ud_device}" "${edev}" <<EOF
-"$_ulds_pass"
+cryptsetup luksOpen "${_ud_device}" "${edev}" <<EOF || _ud_result=$?
+$_ulds_pass
 EOF
-            _ud_result=$?
             handle_result "$_ud_result" \
-              "Unlocked ${_ud_device} ${edev} with passphrase provided" "mycmd failed. Dropping to a shell ..."  "$info"
+              "Unlocked ${_ud_device} ${edev} with passphrase provided" "mycmd failed. Dropping to a shell ..."  "$info" || :
 
             if [ ! "$_ud_result" -eq 0 ]; then
                 ud_ret=1
@@ -5154,12 +6389,12 @@ EOF
             # unmount the passdevice when we are done with it
             _ud_keyfile="${crypt_keydev_mountpoint%/}/${crypt_keyfile#/}"  # ensure exactly one slash between mount point and keyfile
             j_msg "-${info}" -m "About to run cryptsetup -d ${_ud_keyfile} -S 1 luksOpen ${_ud_device} ${edev} "
-            cryptsetup -d "${_ud_keyfile}" -S 1 luksOpen "${_ud_device}" "${edev}"
-            _ud_result=$?
+            _ud_result=0
+            cryptsetup -d "${_ud_keyfile}" -S 1 luksOpen "${_ud_device}" "${edev}" || _ud_result=$?
             j_msg "-${info}" -n "unlock result:"
-            handle_result "$_ud_result" "" "" "$info"
+            handle_result "$_ud_result" "" "" "$info" || :
             if [ "$_ud_result" -eq 0 ]; then
-                j_msg "-${info}" "Unlocked ${_ud_device} ${edev} with key found at ${crypt_keydev_mountpoint}${crypt_keyfile}"
+                j_msg "-${info}" "Unlocked ${_ud_device} ${edev} with key found at ${_ud_keyfile}"
             else  # cryptsetup luksOpen with key failed
                 ud_ret=1
                 _ud_msg="${BRon}Error: Could not unlock ${BYon}${_ud_device} ${edev}"
@@ -5212,13 +6447,14 @@ _get_luks_keyfile() # (POSIX) find and mount keydev and confirm it has key
     *)    _glk_crypt_keydev_type="LABEL" ;;
   esac
   # handle all cases as valid until examined further below
-  handle_result 0 "${Boff}${Mon}${_glk_crypt_keydev_type}" "" "$debug"
+  handle_result 0 "${Boff}${Mon}${_glk_crypt_keydev_type}" "" "$debug" || :
 
   # check if there actually is such a device in the system
+  _glk_result=0
   case "$_glk_crypt_keydev_type" in
-    "devicename" ) [ -b "$_glk_crypt_keydev" ] ; _glk_result=$? ;;
-    "UUID"       ) blkid | grep -q "UUID=\"$_glk_crypt_keydev\"" ; _glk_result=$? ;;
-    "LABEL"      ) blkid | grep -q "LABEL=\"$_glk_crypt_keydev\""; _glk_result=$? ;;
+    "devicename" ) [ -b "$_glk_crypt_keydev" ] || _glk_result=$? ;;
+    "UUID"       ) blkid | grep -q "UUID=\"$_glk_crypt_keydev\"" || _glk_result=$? ;;
+    "LABEL"      ) blkid | grep -q "LABEL=\"$_glk_crypt_keydev\"" || _glk_result=$? ;;
   esac
   if [ "$_glk_result" -eq 0 ]; then
     j_msg "-${debug}" "crypt_keydev [$_glk_crypt_keydev] is of type [$_glk_crypt_keydev_type] and exists"
@@ -5231,11 +6467,17 @@ _get_luks_keyfile() # (POSIX) find and mount keydev and confirm it has key
   # check /proc/mounts directly as the source of truth
   j_msg "-${debug}" -n -p "checking if ${_glk_crypt_keydev} is mounted"
   if grep -q " ${_glk_mnt_fixed} " /proc/mounts; then
-    handle_result 0 "mounted" "" "$debug"
+    handle_result 0 "mounted" "" "$debug" || :
   else
     j_msg "-${debug}" -pm -n " (${BYon}not mounted${Boff})"
     # determine fs_type and path (by retrieving blkid TYPE returned for LABEL, UUID, or PATH (devicename) selectors
-   _glk_blkid_info=$(blkid | grep "$_glk_crypt_keydev")
+   _glk_blkid_info=''; _glk_result=0
+   _glk_blkid_info=$(blkid | grep "$_glk_crypt_keydev") || _glk_result=$?
+   if [ "$_glk_result" -ne 0 ]; then
+     printf '\n'
+     j_msg "-${err}" "failed to get _glk_blkid_info; status [$_glk_result]" || :
+     return 2
+   fi
 # _glk_keydev_fstype=$(printf '%s\n' "$_glk_blkid_info" | sed -n 's/.*TYPE="\([^"]*\)".*/\1/p')
    # in blkid output fstype is always listed in key="val" format
    #   use that to extract val from 'TYPE="val"' with 2-step parameter expansion
@@ -5267,13 +6509,15 @@ _get_luks_keyfile() # (POSIX) find and mount keydev and confirm it has key
     _glk_msg="${BCon}command: ${Boff}[${Gon}mount -t $_glk_keydev_fstype -o ${_glk_keydev_mount_opts}"
     _glk_msg="${_glk_msg} ${_glk_keydev_path} ${_glk_mnt_fixed}${Boff}]"
     j_msg "-${debug}" -m "${_glk_msg}"
-    mount -t "$_glk_keydev_fstype" -o "${_glk_keydev_mount_opts}" "${_glk_keydev_path}" "${_glk_mnt_fixed}"; _glk_result=$?
+    _glk_result=0
+    mount -t "$_glk_keydev_fstype" \
+          -o "${_glk_keydev_mount_opts}" "${_glk_keydev_path}" "${_glk_mnt_fixed}" || _glk_result=$?
     case "$_glk_result" in
-      0 ) handle_result 0 "mounted" "" "$debug";;
-      1 ) handle_result 1 "" "mount failure (device missing, wrong FS, permission, etc)" "$debug";;
-      2 ) handle_result 2 "" "mount usage/syntax error" "$debug";;
-      32 ) handle_result 32 "" "filesystem helper error (only for helper-based FS types)" "$debug";;
-      * ) handle_result 99 "" "mount failure of unknown type" "$debug";;
+      0 ) handle_result 0 "mounted" "" "$debug" || : ;;
+      1 ) handle_result 1 "" "mount failure (device missing, wrong FS, permission, etc)" "$debug" || : ;;
+      2 ) handle_result 2 "" "mount usage/syntax error" "$debug" || : ;;
+      32 ) handle_result 32 "" "filesystem helper error (only for helper-based FS types)" "$debug" || : ;;
+      * ) handle_result 99 "" "mount failure of unknown type" "$debug" || : ;;
     esac
     if [ ! "$_glk_result" -eq 0 ]; then
         unset -v _glk_mnt_fixed _glk_crypt_keydev _glk_crypt_keydev_type _glk_result _glk_msg
@@ -5281,12 +6525,17 @@ _get_luks_keyfile() # (POSIX) find and mount keydev and confirm it has key
         return 3    # mount failure
     fi  # mount failure
   fi  # mounted ?
+
   j_msg "-${debug}" -n "looking for keyfile"
-  [ -f "${_glk_mnt_fixed}/crypt/dat" ]
-  handle_result $? "found" "not found" "$debug" || return 4    # has key check failure
+  _glk_rc=0
+  [ -f "${_glk_mnt_fixed}/${crypt_keyfile#/}" ] || _glk_rc=$?
+  # protect from set -e, exit on not found, but do not act on reporting error
+  handle_result "$_glk_rc" "found" "not found" "$debug" || :
+  [ "$_glk_rc" -eq 0 ] || return 4    # has keyfile check failure
+
   # set keyfile pathname
-  export keyfile="${_glk_mnt_fixed}/crypt/dat"
-  unset -v _glk_mnt_fixed _glk_crypt_keydev _glk_crypt_keydev_type _glk_result _glk_msg
+  export keyfile="${_glk_mnt_fixed}/${crypt_keyfile#/}"
+  unset -v _glk_mnt_fixed _glk_crypt_keydev _glk_crypt_keydev_type _glk_result _glk_msg _glk_rc
   unset -v _glk_keydev_mount_opts _glk_rem _glk_keydev_fstype _glk_keydev_path _glk_blkid_info
   return "$glk_ret"
 }
@@ -5296,10 +6545,15 @@ _get_luks_keyfile() # (POSIX) find and mount keydev and confirm it has key
 # @deps mount grep right_status j_msg "-${notice}" -n die
 # @rule identifies device type (dev/UUID/LABEL) using POSIX case patterns
 # @rule verifies mount status via /proc/mounts with space-padding to prevent false matches
-# @ret 0: success; 1: invalid type; 2: mount fail; 3: has key fail
-# @note Note: crypt_keydev_mountpoint must be globally defined by the calling script
+# @ret 0 = success
+# @ret 1 = missing device argument
+# @ret 2 = device unavailable or identification failed
+# @ret 3 = mount failed
+# @ret 4 = mounted device has no configured keyfile
+# @note Note: crypt_keydev_mountpoint and crypt_keyfile must be globally
+# @append defined by the calling script
 # @note exports the $keyfile variable for use by cryptsetup or other LUKS tools
-# @note operates at debug severity
+# @note operates at debug severity; use DEBUG=$TRUE or verbosity=$debug to see details
 
 _maybe_select_keying_device() # (POSIX) helper for unlock_luks_devices
 {
@@ -5326,25 +6580,28 @@ _maybe_select_keying_device() # (POSIX) helper for unlock_luks_devices
     while [ $# -gt 0 ]; do
         _mskd_candidate_key_device="$1"
         # use get_luks_keyfile to find and mount the device if possible
-        # it returns 0: success; 1: invalid; 2: mount failed; 3: has key failed
+        # it returns --
+        # 0 = success
+        # 1 = missing device argument
+        # 2 = device unavailable or identification failed
+        # 3 = mount failed
+        # 4 = mounted device has no configured keyfile
         # it reads global crypt_keydev_mountpoint and exports keyfile
 
         j_msg "-${debug}" "Calling _get_luks_keyfile ${_mskd_candidate_key_device}"
         # call get_luks_keyfile to examine this device
-        _get_luks_keyfile "${_mskd_candidate_key_device}"
-        _mskd_result=$?
+        _mskd_result=0
+        _get_luks_keyfile "${_mskd_candidate_key_device}" || _mskd_result=$?
         j_msg "-${debug}" -n "Done with _get_luks_keyfile; result:"
-        handle_result "$_mskd_result" "keyfile: $keyfile" "failed with exit code [$_mskd_result]" "$debug"
-        d_do '
-          case "$_mskd_result" in
-            0 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"success\"" ;;
-            1 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"no device identified in call\"" ;;
-            2 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"device does not exist in the system\"" ;;
-            3 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"device exists, but mount failed\"" ;;
-            4 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"device exists, mounted, but did not have key\"" ;;
-            * ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"invalid exit code\"" ;;
-          esac
-        ' "$debug"
+        handle_result "$_mskd_result" "keyfile: ${keyfile-}" "failed with exit code [$_mskd_result]" "$debug" || :
+        case "$_mskd_result" in
+          0 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"success\"" ;;
+          1 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"no device identified in call\"" ;;
+          2 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"device does not exist in the system\"" ;;
+          3 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"device exists, but mount failed\"" ;;
+          4 ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"device exists, mounted, but did not have key\"" ;;
+          * ) j_msg "-${debug}" "(debug) exit code [$_mskd_result] means \"invalid exit code\"" ;;
+        esac
         # check for the actual keyfile
         if [ "$_mskd_result" -eq 0 ]; then
           _mskd_HAS_KEY=$TRUE
@@ -5353,8 +6610,11 @@ _maybe_select_keying_device() # (POSIX) helper for unlock_luks_devices
           # un-mount if it got mounted but did not have the key
           if [ "$_mskd_result" -eq 4 ]; then
             j_msg "-${debug}" -n "un-mounting candidate that did not have keyfile"
-            umount "${crypt_keydev_mountpoint}" >/dev/null 2>&1
-            handle_result $? "un-mounted" "failed" "$debug" || die "failed to umount ${crypt_keydev_mountpoint}"
+            # protect against set -e, and die if failed to mount, but do not act on reporting failure
+            _mskd_rc=0
+            umount "${crypt_keydev_mountpoint}" >/dev/null 2>&1 || _mskd_rc=$?
+            handle_result "$_mskd_rc" "un-mounted" "failed" "$debug" || :
+            [ "$_mskd_rc" -eq 0 ] || die "failed to umount ${crypt_keydev_mountpoint}"
           fi  # mounted but no key
         fi  # get_luks_keyfile result
         shift  # go to next candidate device in list
@@ -5364,13 +6624,13 @@ _maybe_select_keying_device() # (POSIX) helper for unlock_luks_devices
     #    (b) exhausted the crypt_keydev_list of devices authorized to be used and found none of them
     #        on this system (in which case _mskd_HAS_KEY is still "false")
     if [ "$_mskd_HAS_KEY" ]; then
-        j_msg "-${debug}" "Keystore: [$keyfile] exists"
+        j_msg "-${debug}" "Keystore: [${keyfile-}] exists"
         mskd_ret=0
     else
-        j_msg "-${err}" "${BRon}Keystore: [$keyfile] does not exist${Boff}"
+        j_msg "-${err}" "${BRon}Keystore: [${keyfile-}] does not exist${Boff}"
         mskd_ret=1
     fi
-    unset -v _mskd_HAS_KEY _mskd_candidate_key_device _mskd_result
+    unset -v _mskd_HAS_KEY _mskd_candidate_key_device _mskd_result _mskd_rc
     return "$mskd_ret"
 }
 # @usage _maybe_select_keying_device <candidate-device-list>
@@ -5386,35 +6646,51 @@ _maybe_select_keying_device() # (POSIX) helper for unlock_luks_devices
 _get_unlock_method() # (POSIX) helper for unlock_luks_devices
 {   gum_ret=0
     j_msg "-${info}" -n "Checking if crypt_keydev_list was specified ..."
-    if [ ! -z "$crypt_keydev_list" ]; then _gum_PDL=$TRUE; else _gum_PDL=$FALSE; fi
-    [ "$_gum_PDL" ] ; handle_result "$?" "yes" "no" "$info" || \
-        { export unlock_method="prompt"; return 0; }
+    if [ ! -z "${crypt_keydev_list-}" ]; then
+        handle_result 0 "yes" "no" "$info" || :
+    else
+        # protect against set -e, and set unlock_method, but do not act on reporting failure
+        handle_result 1 "yes" "no" "$info" || :
+        export unlock_method="prompt"
+        return 0
+    fi
 
     j_msg "-${info}" -n "Checking if crypt_keydev_mountpoint was specified ..."
-    if [ ! -z "$crypt_keydev_mountpoint" ]; then _gum_PDMP=$TRUE; else _gum_PDMP=$FALSE; fi
-    [ "$_gum_PDMP" ] ; handle_result "$?" "yes" "no" "$info" || \
-        { export unlock_method="prompt"; return 0; }
+    if [ ! -z "${crypt_keydev_mountpoint-}" ]; then
+        handle_result 0 "yes" "no" "$info" || :
+    else
+        handle_result 1 "yes" "no" "$info" || :
+        export unlock_method="prompt"
+        return 0
+    fi
 
     j_msg "-${info}" -n "Checking if crypt_keyfile was specified ..."
-    if [ ! -z "$crypt_keyfile" ]; then _gum_KF=$TRUE; else _gum_KF=$FALSE; fi
-    [ "$_gum_KF" ] ; handle_result "$?" "yes" "no" "$info" || \
-        { export unlock_method="prompt"; return 0; }
+    if [ ! -z "${crypt_keyfile-}" ]; then
+        handle_result 0 "yes" "no" "$info" || :
+    else
+        # protect against set -e, and set unlock_method, but do not act on reporting failure
+        handle_result 1 "yes" "no" "$info" || :
+        export unlock_method="prompt"
+        return 0
+    fi
 
     # if all tree are specified, call _maybe_select_keying_device with the global crypt_keydev_list as arg
     j_msg "-${info}" "Calling _maybe_select_keying_device"
-    _maybe_select_keying_device "$crypt_keydev_list" ; _gum_result=$?
+    _gum_result=0
+    _maybe_select_keying_device "$crypt_keydev_list" || _gum_result=$?
     # if a valid keying device was identified and assigned, then assign unlock_method=key
     # otherwise assign unlock_method=prompt
     j_msg "-${info}" -n "Done with _maybe_select_keying_device; result:"
-    handle_result "$_gum_result" "keyfile: $keyfile" "no valid keyfile found" "$info"
-    if [ "$_gum_result" -eq 0 ] && [ ! -z "$keyfile" ] ; then
+    handle_result "$_gum_result" "keyfile: ${keyfile-}" "no valid keyfile found" "$info" || :
+    if [ "$_gum_result" -eq 0 ] && [ ! -z "${keyfile-}" ] ; then
         export unlock_method="key"
     else
         export unlock_method="prompt"
     fi
 
-    unset -v _gum_PDL _gum_PDMP _gum_KF
-    return "$gum_ret"
+    set -- "$gum_ret"
+    unset -v gum_ret
+    return "$1"
 }
 # @usage _get_unlock_method
 # @args none
@@ -5425,7 +6701,7 @@ _get_unlock_method() # (POSIX) helper for unlock_luks_devices
 # @note operates at INFO severity
 
 unlock_luks_devices() # (POSIX) unlock one or more LUKS devices
-{   ulds_ret=0; _ulds_device=""
+{   ulds_ret=0; _ulds_device=""; _ulds_result=0
     separator "${PN}-${BUILD}" "(unlock_luks_devices)"
     # guard: reject empty device list
     [ $# -eq 0 ] && \
@@ -5435,9 +6711,13 @@ unlock_luks_devices() # (POSIX) unlock one or more LUKS devices
 
     # determine unlock_method
     j_msg "-${notice}" "Determining unlock method"
-    _get_unlock_method
+    _ulds_result=0; _get_unlock_method || _ulds_result=$?
     j_msg "-${notice}" -n "Done determining unlock method:"
-    handle_result $? "method: $unlock_method" ""
+    handle_result "$_ulds_result" "method: ${unlock_method-}" "" || :
+    if [ "$_ulds_result" -ne 0 ]; then
+        unset -v _ulds_result _ulds_device
+        return 1
+    fi
 
     # if unlock_method is prompt, then prompt for passphrase so it can be used for all unlocks
     # securely read the passphrase with POSIX ask_pass function if needed
@@ -5452,17 +6732,19 @@ unlock_luks_devices() # (POSIX) unlock one or more LUKS devices
         j_msg "-${notice}" "Unlocking device: $_ulds_device"
         j_msg "-${debug}" "(debug) unlock_method: $unlock_method"
         j_msg "-${debug}" "(debug) _ulds_device: $_ulds_device"
-        _unlock_device "$unlock_method" "$_ulds_device" ; _ulds_result=$?
+        _ulds_result=0; _unlock_device "$unlock_method" "$_ulds_device" || _ulds_result=$?
         j_msg "-${notice}" -n "Done unlocking device; result:"
-        handle_result "$_ulds_result" "" ""
-        shift 1
+        handle_result "$_ulds_result" "" "" || :
+        [ "$_ulds_result" -eq 0 ] || ulds_ret=1
+        shift
     done
 
     # if unlock_method is prompt, then erase the exported value, now that we are done with it
     if [ "$unlock_method" = "prompt" ]; then export _ulds_pass=""; fi
 
-    unset -v _ulds_device_list _ulds_device _ulds_result
-    return "$ulds_ret"
+    set -- "$ulds_ret"
+    unset -v _ulds_device_list _ulds_device _ulds_result ulds_ret
+    return "$1"
 }
 # @usage unlock_luks_devices <device_list>
 # @args <device_list> - list of device(s) to unlock
@@ -5491,65 +6773,68 @@ varlist="${varlist} bool.handle_local_usage_EXISTS"
 varlist="${varlist} app_customization_root rlv.local_cmdline_arg_handler"
 
 app_configure() # (POSIX) initialize, set defaults, load config files, define cmd sequence
-{ ac_ret=0
+{ ac_ret=0 _ac_rc=0
   separator "$PN" "(configuring)"
   _c_FLAGGED=$FALSE
   # turn off logging until the logFile has been validated
-  _env_LOGGING="$LOGGING"
+  _ac_saved_LOGGING="$LOGGING"
   LOGGING="$FALSE"
   # sets all variables named in varlist to null/$FALSE/No
   if [ ! "$DEBUG" ] && [ "$verbosity" -lt "$info" ] ; then
     # provide anounce/act/report-result summary report for initialize_vars
     # which operates at info severity
     j_msg -n -m "initializing variables ..."
-    initialize_vars $varlist; right_status $? || _c_FLAGGED=$TRUE
+    _ac_rc=0
+    initialize_vars $varlist || _ac_rc=$?
+    right_status "$_ac_rc" || :
+    [ "$_ac_rc" -eq 0 ] || _c_FLAGGED=$TRUE
   else
     # at verbosity -ge "$info" it will report for itself, in detail
     initialize_vars $varlist || _c_FLAGGED=$TRUE
   fi
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 0 ) ))   # bit 0 = initialize_vars failure
+  [ "$_c_FLAGGED" ] && ac_ret=$(( ac_ret | ( 1 << 0 ) ))   # bit 0 = initialize_vars failure
   _c_FLAGGED=$FALSE  # reset for next test
 
   # tier 0 - prerequisites (note: can't log until logging is set up below
   # initialize package name for this script
   j_msg "-${info}" -n -m "assigning PN"
-  PN="${0##*/}"   # equivalent to PN=$(basename "$0") but w/o subshell
-  handle_result $? "$PN" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 1 ) ))   # bit 1 = PN assignment failure
-  _c_FLAGGED=$FALSE  # reset for next test
+  _ac_rc=0
+  PN="${0##*/}" || _ac_rc=$?   # equivalent to PN=$(basename "$0") but w/o subshell
+  handle_result "$_ac_rc" "$PN" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 1 ) ))   # bit 1 = PN assignment failure
 
   # identify and assign user name
   j_msg "-${info}" -n -m "assigning user"
-  user=${user:-$(id -un)}  # defined atop header; so, here again just in case
-  handle_result $? "$user" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 2 ) ))   # bit 2 = user assignment failure
-  _c_FLAGGED=$FALSE  # reset for next test
+  _ac_rc=0
+  user=${user:-$(id -un)} || _ac_rc=$? # defined atop header; so, here again just in case
+  handle_result "$_ac_rc" "$user" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 2 ) ))   # bit 2 = user assignment failure
 
   # assign and/or check logFile (may have been set by config
   # (do this after $user is assigned but before starting logging
   j_msg "-${info}" -m "draft logFile name: /var/log/${PN}.log"
   j_msg "-${info}" -n -m "assigninging logFile"
   if [ -z "$logFile" ]; then
-    logFile="/var/log/${PN}.log"
-    handle_result $? "now assigned: $logFile" "error assigning logFile" "$info" || _c_FLAGGED=$TRUE
+    _ac_rc=0
+    logFile="/var/log/${PN}.log" || _ac_rc=$?
+    handle_result "$_ac_rc" "now assigned: $logFile" "error assigning logFile" "$info" || :
+    [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 3 ) ))   # bit 3 = logFile assignment failure
   else
     j_msg "-${info}" -mp " (${BYon}already assigned: ${Gon}$logFile${Boff})"
-    right_status 0 "${info}"
+    right_status 0 "${info}" || :
   fi
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 3 ) ))   # bit 3 = logFile assignment failure
-  _c_FLAGGED=$FALSE  # reset for next test
 
   # ensure a logFile exists - probably just a default at this point
   if [ ! -f "$logFile" ]; then
     # create it and set permissoins
     j_msg "-${info}" -n -m "creating default logFile"
+    _ac_rc=0
     sudo sh -c "
       touch '$logFile'
       chown '${user}:${user}' '$logFile'
-    " >/dev/null 2>&1
-    handle_result $? "created" "error creating default logFile" "$info"|| _c_FLAGGED=$TRUE
-    [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 4 ) ))   # bit 4 = logFile creation failure
-    _c_FLAGGED=$FALSE  # reset for next test
+    " >/dev/null 2>&1 || _ac_rc=$?
+    handle_result "$_ac_rc" "created" "error creating default logFile" "$info" || :
+    [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 4 ) ))   # bit 4 = logFile creation failure
   fi
 
   # NOTE: *** Initialize LOGGING, INTERACTIVE, and verbosity BEFORE sourcing config, so that
@@ -5557,96 +6842,102 @@ app_configure() # (POSIX) initialize, set defaults, load config files, define cm
 
   # set QUIET to default $FALSE only if unset; - can be overridden by sourced config below (and cmdline)
   j_msg "-${info}" -n -m "assigning QUIET if unset; result:"
-  : "${QUIET:=$FALSE}";   export QUIET
-  handle_result $? "$(TrueFalse $QUIET)" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 5 ) ))   # bit 5 = QUIET init failure
-  _c_FLAGGED=$FALSE  # reset for next test
+  _ac_rc=0
+  : "${QUIET:=$FALSE}";   export QUIET  || _ac_rc=$?
+  handle_result "$_ac_rc" "$(TrueFalse $QUIET)" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 5 ) ))   # bit 5 = QUIET init failure
 
   # set DEBUG to default $FALSE only if unset; - can be overridden by sourced config below (and cmdline)
   j_msg "-${info}" -n -m "assigning DEBUG if unset; result"
-  : "${DEBUG:=$FALSE}";   export DEBUG
-  handle_result $? "$(TrueFalse $DEBUG)" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 6 ) ))   # bit 6 = DEBUG init failure
-  _c_FLAGGED=$FALSE  # reset for next test
+  _ac_rc=0
+  : "${DEBUG:=$FALSE}";   export DEBUG  || _ac_rc=$?
+  handle_result "$_ac_rc" "$(TrueFalse $DEBUG)" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 6 ) ))   # bit 6 = DEBUG init failure
 
   # initialize LOGGING - can be overridden by sourced config below (and cmdline)
   j_msg "-${info}" -n -m "assigning default LOGGING"
-  export LOGGING="$TRUE"
-  handle_result $? "$(TrueFalse $LOGGING)" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 7 ) ))   # bit 7 = LOGGING init failure
-  _c_FLAGGED=$FALSE  # reset for next test
+  _ac_rc=0
+  export LOGGING="$TRUE"  || _ac_rc=$?
+  handle_result "$_ac_rc" "$(TrueFalse $LOGGING)" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 7 ) ))   # bit 7 = LOGGING init failure
 
   # initialize INTERACTIVE - can be overridden by sourced config below (and cmdline)
   j_msg "-${info}" -n -m "assigning default INTERACTIVE"
-  export INTERACTIVE=$TRUE
-  handle_result $? "$(TrueFalse $INTERACTIVE)" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 8 ) ))   # bit 8 = INTERACTIVE init failure
-  _c_FLAGGED=$FALSE  # reset for next test
+  _ac_rc=0
+  export INTERACTIVE=$TRUE  || _ac_rc=$?
+  handle_result "$_ac_rc" "$(TrueFalse $INTERACTIVE)" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 8 ) ))   # bit 8 = INTERACTIVE init failure
 
   # set default verbosity if not set externally
   j_msg "-${info}" -n -m "maybe assigning verbosity"
   if [ -z "$verbosity" ] ; then
-    verbosity=5
-    handle_result $? "now set: $verbosity" '' "$info" || _c_FLAGGED=$TRUE
+    _ac_rc=0
+    verbosity=5 ||  _ac_rc=$?
+    handle_result "$_ac_rc" "now set: $verbosity" '' "$info" || :
+    [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 9 ) ))   # bit 9 = verbosity init failure
   else
-    handle_result 0 "already set: $verbosity" '' "$info"
+    handle_result 0 "already set: $verbosity" '' "$info" || :
   fi
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 9 ) ))   # bit 9 = verbosity init failure
-  _c_FLAGGED=$FALSE  # reset for next test
 
   # set default loglevel if not set externally
   j_msg "-${info}" -n -m "maybe assigning loglevel"
   if [ -z "$loglevel" ] ; then
-    loglevel=5
-    handle_result $? "now set: $loglevel" '' "$info" || _c_FLAGGED=$TRUE
+    _ac_rc=0
+    loglevel=5 ||  _ac_rc=$?
+    handle_result "$_ac_rc" "now set: $loglevel" '' "$info" || :
+    [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 10 ) ))   # bit 10 = loglevel init failure
   else
-    handle_result 0 "already set: $loglevel" '' "$info"
+    handle_result 0 "already set: $loglevel" '' "$info" || :
   fi
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 10 ) ))   # bit 10 = loglevel init failure
-  _c_FLAGGED=$FALSE  # reset for next test
 
   # initialize UNICODE_CAPABLE - is set automatically, redo that after initialization
   j_msg "-${info}" -n -m "running is_utf8_terminal to assign UNICODE_CAPABLE"
   j_msg "-${debug}" -mp ""  # conditional newline (for verbose is_utf8_terminal at debug severity)
-  is_utf8_terminal && export UNICODE_CAPABLE="$TRUE"
-  handle_result $? "$(TrueFalse $UNICODE_CAPABLE)" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 11 ) ))   # bit 11 = UNICODE_CAPABLE init failure
-  _c_FLAGGED=$FALSE  # reset for next test
+  _ac_rc=0
+  if is_utf8_terminal; then
+    export UNICODE_CAPABLE="$TRUE" ||  _ac_rc=$?
+  else
+    export UNICODE_CAPABLE="$FALSE" ||  _ac_rc=$?
+  fi
+  handle_result "$_ac_rc" "$(TrueFalse $UNICODE_CAPABLE)" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 11 ) ))   # bit 11 = UNICODE_CAPABLE init failure
 
   # initialize UNICODE_DISABLE - can be overridden by sourced config below (and cmdline)
   j_msg "-${info}" -n -m "assigning defalut user setting for UNICODE_DISABLE"
-  export UNICODE_DISABLE="$FALSE"
-  handle_result $? "$(TrueFalse $UNICODE_DISABLE)" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 12 ) ))   # bit 12 = UNICODE_DISABLE init failure
-  _c_FLAGGED=$FALSE  # reset for next test
+  _ac_rc=0
+  export UNICODE_DISABLE="$FALSE" ||  _ac_rc=$?
+  handle_result "$_ac_rc" "$(TrueFalse $UNICODE_DISABLE)" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 12 ) ))   # bit 12 = UNICODE_DISABLE init failure
 
   # tier 1 - global configuration
   # validate package config directory
   j_msg "-${info}" -n -m "assigning config_dir"
-  config_dir="/etc/${PN}"
-  handle_result $? "$config_dir" "error assigning config_dir" "$info" || _c_FLAGGED=$TRUE
-  validate_dir "$config_dir"   # does its own announce/act/report-results
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 13 ) ))   # bit 13 = config_dir init failure
+  _ac_rc=0
+  config_dir="/etc/${PN}" ||  _ac_rc=$?
+  handle_result "$_ac_rc" "$config_dir" "error assigning config_dir" "$info" || :
+  [ "$_ac_rc" -eq 0 ] || _c_FLAGGED=$TRUE
+  validate_dir "$config_dir" || _c_FLAGGED=$TRUE  # does its own announce/act/report-results
+  [ "$_c_FLAGGED" ] && ac_ret=$(( ac_ret | ( 1 << 13 ) ))   # bit 13 = config_dir init failure
   _c_FLAGGED=$FALSE  # reset for next test
 
   # BUILD="string" should be located in config_dir
   j_msg "-${info}" -n -m "sourcing BUILD variable assignment"
-  . "${config_dir}/BUILD"
-  handle_result $? "$BUILD" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 14 ) ))   # bit 14 = BUILD init failure
-  _c_FLAGGED=$FALSE  # reset for next test
+  _ac_rc=0
+  . "${config_dir}/BUILD" ||  _ac_rc=$?
+  handle_result "$_ac_rc" "$BUILD" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 14 ) ))   # bit 14 = BUILD init failure
 
   # initialize RESUME - can be overridden by sourced config below (and cmdline)
   j_msg "-${info}" -n -m "assigning default RESUME"
-  export RESUME=$FALSE
-  handle_result $? "$(TrueFalse $RESUME)" '' "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 15 ) ))   # bit 15 = RESUME init failure
-  _c_FLAGGED=$FALSE  # reset for next test
+    _ac_rc=0
+  export RESUME=$FALSE ||  _ac_rc=$?
+  handle_result "$_ac_rc" "$(TrueFalse $RESUME)" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 15 ) ))   # bit 15 = RESUME init failure
 
   # if the package has a config file at /etc/$PN configure it here
   j_msg "-${info}" -m "looking for config file(s) in /etc/${PN}"
   config_files=""
-  validate_dir "/etc/${PN}"
+  validate_dir "/etc/${PN}"   # does its own announce/act/report-results
   # match config files or links in the directory only (no subdirectories)
 
   # use set to put arguments for find command in positional parameters
@@ -5672,15 +6963,18 @@ app_configure() # (POSIX) initialize, set defaults, load config files, define cm
           continue ;;  # go on to the next item in the while loop
       esac
       # accumulate found files in config_files, prepending a space only if it is not the first entry
-      config_files="${config_files:+ }$_c_file"
+      config_files="${config_files}${config_files:+ }$_c_file"
       j_msg "-${info}" -n -m "sourcing $_c_file"
       _c_logFile="$logFile"
-      . "$_c_file" ; _c_c_result=$?
+      _c_c_result=0
+      . "$_c_file" || _c_c_result=$?
       # if it changed, immediately (re)validate logFile to ensure ownership and writability
       if [ ! "$_c_logFile" = "$logFile" ]; then
-        LOGGING=$FALSE handle_result "$_c_c_result" "${_c_file%%*/} sourced" "" "$info" || _c_FLAGGED=$TRUE
+        LOGGING=$FALSE handle_result "$_c_c_result" "${_c_file##*/} sourced" "" "$info" || :
+        [ "$_c_c_result" -eq 0 ] || _c_FLAGGED=$TRUE
       else
-        handle_result "$_c_c_result" "${_c_file%%*/} sourced" "" "$info" || _c_FLAGGED=$TRUE
+        handle_result "$_c_c_result" "${_c_file##*/} sourced" "" "$info" || :
+        [ "$_c_c_result" -eq 0 ] || _c_FLAGGED=$TRUE
       fi
     else
       j_msg "-${warn}" "skipping unreadable or broken symlink [$_c_file]"
@@ -5694,14 +6988,14 @@ EOF
 #$(eval "find $_c_find_args")
 #EOF
 
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 16 ) ))   # bit 16 = config file sourcing failure
+  [ "$_c_FLAGGED" ] && ac_ret=$(( ac_ret | ( 1 << 16 ) ))   # bit 16 = config file sourcing failure
   _c_FLAGGED=$FALSE  # reset for next test
 
   validate_logfile || ac_ret=$(( ac_ret | ( 1 << 17 ) ))   # bit 17 = validate_logfile failure
   rotate_logfile   || ac_ret=$(( ac_ret | ( 1 << 18 ) ))   # bit 18 = rotate_logfile failure
 
   # config file is sourced and final logFile assignment should be validated (reset LOGGING)
-  LOGGING="$_env_LOGGING"
+  LOGGING="$_ac_saved_LOGGING"
 
   j_msg "-${info}" -m "config_files: [$config_files]"
 
@@ -5710,21 +7004,27 @@ EOF
   # this is normally /etc/${PN}
   # (user can override in .conf file(s) defined above - making it ! -z)
   j_msg "-${info}" -n -m "assigning app_customization_root variable"
-  [ -z "$app_customization_root" ] && app_customization_root="/etc/${PN}/"
-   handle_result $? "$app_customization_root" "error assigning app_customization_root" "$info" || _c_FLAGGED=$TRUE
+  _ac_rc=0
+  app_customization_root="${app_customization_root:-/etc/${PN}/}" || _ac_rc=$?
+  handle_result "$_ac_rc" "$app_customization_root" "error assigning app_customization_root" "$info" || :
+  [ "$_ac_rc" -eq 0 ] || _c_FLAGGED=$TRUE
+
   j_msg "-${info}" -m "validating app_customization_root [${Mon}$app_customization_root${Boff}]"
-  validate_dir "$app_customization_root"
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 19 ) ))   # bit 19 = app_customization_root assignment failure
+  validate_dir "$app_customization_root" || _c_FLAGGED=$TRUE
+  [ "$_c_FLAGGED" ] && ac_ret=$(( ac_ret | ( 1 << 19 ) ))   # bit 19 = app_customization_root assignment failure
   _c_FLAGGED=$FALSE  # reset for next test
 
   # assign and validate status_file
   # this is NOT the app_customization_root, it is normally in the user's $HOME/.config/
   # (user can override in .conf file(s) defined above - making it ! -z)
   j_msg "-${info}" -n -m "assigning status_file variable"
-  [ -z "$status_file" ] && status_file="${HOME}/.config/${PN}.status"
-   handle_result $? "$status_file" '' "$info" || _c_FLAGGED=$TRUE
-  validate_file "$status_file"   # note this also validates the directory
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 20 ) ))   # bit 20 = status_file assignment failure
+  _ac_rc=0
+  status_file="${status_file:-${HOME}/.config/${PN}.status}" || _ac_rc=$?
+  handle_result "$_ac_rc" "$status_file" '' "$info" || :
+  [ "$_ac_rc" -eq 0 ] || _c_FLAGGED=$TRUE
+
+  validate_file "$status_file" || _c_FLAGGED=$TRUE   # note this also validates the directory
+  [ "$_c_FLAGGED" ] && ac_ret=$(( ac_ret | ( 1 << 20 ) ))   # bit 20 = status_file assignment failure
   _c_FLAGGED=$FALSE  # reset for next test
 
   # tier 3 - application customization and extension
@@ -5735,30 +7035,33 @@ EOF
   _c_findcmd="find \"${app_customization_root%/}/\" -maxdepth 1 "     # look in app_customization_root, no subdirectories
   _c_findcmd="${_c_findcmd}-name \"*local.cmdline_arg_handler\" | "   # for *local.cmdline_arg_handler
   _c_findcmd="${_c_findcmd}head -n 1 "                                # take only the first match
-  local_cmdline_arg_handler=$(eval "${_c_findcmd}"); _c_result=$?
+  _c_result=0
+  local_cmdline_arg_handler=$(eval "${_c_findcmd}") || _c_result=$?
   _c_handler="${local_cmdline_arg_handler:-"none found"}"
   # =${var##*/} is =$(basename $var) but w/o subshell and function call
-  handle_result "$_c_result" "${_c_handler##*/}" "error" "$info" || _c_FLAGGED=$TRUE
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 21 ) ))   # bit 21 = local_cmdline_arg_handler find failure
+  handle_result "$_c_result" "${_c_handler##*/}" "error" "$info" || :
+  [ "$_c_result" -eq 0 ] || _c_FLAGGED=$TRUE
+  [ "$_c_FLAGGED" ] && ac_ret=$(( ac_ret | ( 1 << 21 ) ))   # bit 21 = local_cmdline_arg_handler find failure
   _c_FLAGGED=$FALSE  # reset for next test
 
   if [ -f "$local_cmdline_arg_handler" ]; then
     j_msg "-${info}" -n -m "sourcing local_cmdline_arg_handler"
-    . "$local_cmdline_arg_handler"
-    handle_result $? "sourced" "error sourcing local_cmdline_arg_handler" "$info" || _c_FLAGGED=$TRUE
+    _ac_rc=0
+    . "$local_cmdline_arg_handler" || _ac_rc=$?
+    handle_result "$_ac_rc" "sourced" "error sourcing local_cmdline_arg_handler" "$info" || :
+    [ "$_ac_rc" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 22 ) ))   # bit 22 = local_cmdline_arg_handler sourcing failure
   fi
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 22 ) ))   # bit 22 = local_cmdline_arg_handler sourcing failure
-  _c_FLAGGED=$FALSE  # reset for next test
 
   # use POSIX method of indirect variable assignment to display the existence of local handlers
   for x in handle_local_arg handle_local_compound_arg handle_local_usage; do
     j_msg "-${info}" -n -m "setting variable to display whether $x EXISTS"
     _c_extester="${x}_EXISTS"
-    command -v "$x" >/dev/null 2>/dev/null ; _c_result=$?
+    _c_result=0
+    command -v "$x" >/dev/null 2>/dev/null || _c_result=$?
     if [ "$_c_result" -eq 0 ] ; then eval "${_c_extester}=$TRUE"; else eval "${_c_extester}=$FALSE"; fi
     d_do '
       printf " (%b%s%b)" "$(eval status_color \$$_c_extester)" "$(eval TrueFalse \$$_c_extester)" "${Boff}" "$info"
-      right_status "$_c_result" "$info"
+      right_status "$_c_result" "$info" || :
     ' "$info"
   done
 
@@ -5767,12 +7070,12 @@ EOF
   #   (MUST, if it uses run_sequence)
   # so, check for it and call it if it exists
   if command -v initialize_command_sequence >/dev/null 2>&1; then
-    initialize_command_sequence; _c_result=$?
+    _c_result=0
+    initialize_command_sequence || _c_result=$?
     j_msg "-${info}" -n -m "command_sequence initialization status"
-    handle_result "$_c_result" '' '' "$info" || _c_FLAGGED=$TRUE
+    handle_result "$_c_result" '' '' "$info" || :
+    [ "$_c_result" -eq 0 ] || ac_ret=$(( ac_ret | ( 1 << 23 ) ))   # bit 23 = command_sequence initialization failure
   fi
-  [ "$_c_FLAGGED" ] && ac_ret=0$(( ac_ret | ( 1 << 23 ) ))   # bit 23 = command_sequence initialization failure
-  _c_FLAGGED=$FALSE  # reset for next test
 
   # final sanity checks
   if [ "$INTERACTIVE" ] && [ "$verbosity" -lt "$notice" ]; then
@@ -5781,14 +7084,20 @@ EOF
   fi
 
   unset -v _c_FLAGGED _c_file _c_result _c_handler _c_find_args
-  return "$ac_ret"
+  unset -v _ac_rc _ac_saved_LOGGING
+
+  # publish the complete 24-bit configuration failure status bitmask in ac_ret;
+  # return a portable success/failure indication to the caller
+  [ "$ac_ret" -eq 0 ] || return 1
+  return 0
 }
 # @usage app_configure
 # @vars PN, BUILD, user, logFile, status_file, config_dir, verbosity, INTERACTIVE
 # @append RESUME, num_cmds, starting_step, stopping_step, varlist, FALSE, TRUE
 # @deps separator, initialize_vars, j_msg, handle_result, validate_dir, rotate_logfile
 # @append validate_logfile, validate_file, initialize_command_sequence
-# @ret 0 on success; or a 24-bit bitmask (ac_ret) on failure:
+# @ret 0 on success; 1 on failure
+# @cont also publishes a 24-bit bitmask (ac_ret):
 # @cont Bits 0-4: var_init(0), PN(1), user(2), logFile_assign(3), logFile_create(4)
 # @cont Bits 5-9: QUIET(5), DEBUG(6), LOGGING(7), INTERACTIVE(8), verbosity(9)
 # @cont Bits 10-14: loglevel(10), EMOJI_CAP(11), EMOJI_DIS(12), config_dir(13), BUILD(14)
@@ -5914,7 +7223,7 @@ safe_sudo_fs_op() # (POSIX) guardrailes for dangerous file system ops (chown -R,
 }
 
 validate_dir()  # validate or create a directory $1
-{   vd_ret=0
+{   vd_ret=0 _vd_rc=0
   [ $# -ne 1 ] && { j_msg "-${err}" "Error: must specify dir_to_validate" ; return 1 ; }
   _vd_dir_to_validate=$1
   j_msg "-${info}" -n -m "validating dir ${_vd_dir_to_validate}"
@@ -5923,9 +7232,10 @@ validate_dir()  # validate or create a directory $1
   else
     # use sudo in case current user is not root
     j_msg "-${info}" -nmp "${BYon} (creating)${Boff}"
-    sudo sh -c " mkdir -p '${_vd_dir_to_validate}' >/dev/null 2>&1 "
-    handle_result $? "created" "failed to create $_vd_dir_to_validate" "$info" || \
-      { unset -v _vd_dir_to_validate; return 1 ; }
+    _vd_rc=0
+    sudo sh -c " mkdir -p '${_vd_dir_to_validate}' >/dev/null 2>&1 " || _vd_rc=$?
+    handle_result "$_vd_rc" "created" "failed to create $_vd_dir_to_validate" "$info" || :
+    [ "$_vd_rc" -eq 0 ] || { unset -v _vd_dir_to_validate; return 1 ; }
   fi
   # set ownership and permissions appropriately
   # (replaces legacy code that die chown -R for non-root user...)
@@ -5936,22 +7246,28 @@ validate_dir()  # validate or create a directory $1
     "/home/${user}"*|"/tmp/"*|"/var/tmp/"*)
       # standard path - user owns the dir (do not recurse. let validate_file deal with contents)
 #      safe_sudo_fs_op chown "-R '${user}:${user}'" "${_vd_dir_to_validate}"
-      sudo sh -c "chown '${user}:${user}' '${_vd_dir_to_validate}' && chmod 755 '${_vd_dir_to_validate}'"
-      handle_result $? "stat: $(stat -c '%a %U:%G' "${_vd_dir_to_validate}")" "failed to set ownership" "$info" || \
-        { unset -v _vd_dir_to_validate; return 1 ; }
-      [ -w "${_vd_dir_to_validate}" ] ; vd_ret=$?     # final validation (writable by user)
+      _vd_rc=0
+      sudo sh -c "chown '${user}:${user}' '${_vd_dir_to_validate}' && chmod 755 '${_vd_dir_to_validate}'" || _vd_rc=$?
+      handle_result "$_vd_rc" "stat: $(stat -c '%a %U:%G' "${_vd_dir_to_validate}")" "failed to set ownership" "$info" || :
+      [ "$_vd_rc" -eq 0 ] || { unset -v _vd_rc _vd_dir_to_validate; return 1 ; }
+      vd_ret=0
+      [ -w "${_vd_dir_to_validate}" ] || vd_ret=$?     # final validation (writable by user)
       ;;
 #    /etc/*|/var/log/*|/usr/*|/boot/*)  # deny by default (add to whitelist if discovering other allowable cases)
     *)
       # protected system paths - root must own it; use a simple sudo chown/chmod to ensure it's secure
-      sudo sh -c "chown root:root '${_vd_dir_to_validate}' && chmod 755 '${_vd_dir_to_validate}'"
-      handle_result $? "stat: $(stat -c '%a %U:%G' "${_vd_dir_to_validate}")" "failed to set ownership" "$info" || \
-        { unset -v _vd_dir_to_validate; return 1 ; }
-      [ -r "${_vd_dir_to_validate}" ] && [ -x "${_vd_dir_to_validate}" ] ; vd_ret=$?  # final validation
+      _vd_rc=0
+      sudo sh -c "chown root:root '${_vd_dir_to_validate}' && chmod 755 '${_vd_dir_to_validate}'" || _vd_rc=$?
+      handle_result "$_vd_rc" "stat: $(stat -c '%a %U:%G' "${_vd_dir_to_validate}")" "failed to set ownership" "$info" || :
+      [ "$_vd_rc" -eq 0 ] || { unset -v _vd_rc _vd_dir_to_validate; return 1 ; }
+      vd_ret=0
+      [ -r "${_vd_dir_to_validate}" ] && [ -x "${_vd_dir_to_validate}" ] || vd_ret=$?  # final validation
       ;;
   esac
   unset -v _vd_dir_to_validate
-  return "$vd_ret"
+  set -- "$vd_ret"
+  unset -v vd_ret _vd_rc
+  return "$1"
 }
 # @usage validate_dir <path>
 # @args $1 (string) path to the directory to validate or create
@@ -5960,7 +7276,7 @@ validate_dir()  # validate or create a directory $1
 # @ret 0 if directory exists or was successfully created; 1 otherwise
 
 rotate_logfile()
-{ rl_ret=0
+{ rl_ret=0 _rl_rc=0
   # NOTE: assumes logFile has been validated - otherwise turn off LOGGING
    # if it exists already, rotate it (with sudo, in a subshell)
   if [ -f "$logFile" ]; then
@@ -5969,27 +7285,36 @@ rotate_logfile()
     # (note: with " outside, the ' inside is just a literal single-quote
     #  char - interpreted AFTER expansion)
     j_msg "-${info}" -n -m "rotating existing logFile(s)"
+    _rl_rc=0
     sudo sh -c "
-      [ -f '${logFile}.2' ] && mv -f '${logFile}.2' '${logFile}.3'
-      [ -f '${logFile}.1' ] && mv -f '${logFile}.1' '${logFile}.2'
-      mv -f '$logFile' '${logFile}.1'
-      touch '$logFile'
+      if [ -f '${logFile}.2' ]; then
+        mv -f '${logFile}.2' '${logFile}.3' || exit 1
+      fi
+      if [ -f '${logFile}.1' ]; then
+        mv -f '${logFile}.1' '${logFile}.2' || exit 1
+      fi
+      mv -f '$logFile' '${logFile}.1' &&
+      touch '$logFile' &&
       chown '${user}:${user}' '$logFile'
-    " >/dev/null 2>&1
-    handle_result $? "rotated" "error rotating logFile" "$info" || \
-      rl_ret=$(( rl_ret | 1 ))   # bit 0 = logFile rotation failure
+    " >/dev/null 2>&1 || _rl_rc=$?
+    handle_result "$_rl_rc" "rotated" "error rotating logFile" "$info" || :
+    [ "$_rl_rc" -eq 0 ] || rl_ret=$(( rl_ret | 1 ))   # bit 0 = logFile rotation failure
   else
     # create it and set permissoins
     j_msg "-${info}" -n -m "creating logFile"
+    _rl_rc=0
     sudo sh -c "
-      touch '$logFile'
+      touch '$logFile' &&
       chown '${user}:${user}' '$logFile'
-    " >/dev/null 2>&1
-    handle_result $? "created" "error rotating logFile" "$info" || \
-      rl_ret=$(( rl_ret | 2 ))   # bit 1 = logFile creation failure
+    " >/dev/null 2>&1 || _rl_rc=$?
+    handle_result "$_rl_rc" "created" "error rotating logFile" "$info" || :
+    [ "$_rl_rc" -eq 0 ] || rl_ret=$(( rl_ret | 2 ))   # bit 1 = logFile creation failure
   fi
-#  unset -v _tbd_nothing_yet
-  return "$rl_ret"
+
+  # save return code in $1 to unset scratch var w/o losing it
+  set -- "$rl_ret"
+  unset -v rl_ret _rl_rc
+  return "$1"
 }
 # @usage rotate_logfile
 # @vars logFile
@@ -5998,7 +7323,7 @@ rotate_logfile()
 # @append use can work, incl. here
 
 validate_root_file()  # (POSIX) validate existence and readability of a root-owned file
-{ vr_ret=0
+{ vr_ret=0 _vr_rc=0
   _vr_rootFile="$1"
   _vr_dir="${_vr_rootFile%/*}"
   _vr_DIR_EXISTS=$FALSE
@@ -6022,38 +7347,46 @@ validate_root_file()  # (POSIX) validate existence and readability of a root-own
   # if directory does not exist, create it
   j_msg "-${notice}" -p -n "checking parent directory"
   if [ ! "$_vr_DIR_EXISTS" ]; then
+    _vr_rc=0
     if ! isroot; then
-      sudo mkdir -p "$_vr_dir"
-      handle_result $? "created for nonroot user" "failed nonroot" "$notice" || vr_ret=1
+      sudo mkdir -p "$_vr_dir" || _vr_rc=$?
+      handle_result "$_vr_rc" "created for nonroot user" "failed nonroot" "$notice" || :
     else
-      mkdir -p "$_vr_dir"
-      handle_result $? "created for root" "failed as root" "$notice" || vr_ret=1
+      mkdir -p "$_vr_dir" || _vr_rc=$?
+      handle_result "$_vr_rc" "created for root" "failed as root" "$notice" || :
     fi
+
+    [ "$_vr_rc" -eq 0 ] || vr_ret=1
   else
-    handle_result 0 "exists" "" "$notice"
+    handle_result 0 "exists" "" "$notice" || :
   fi
 
   # if the file doesn't exist yet, create it; otherwise just verify permissions for non-root user
   j_msg "-${notice}" -p -n "checking rootFile [$_vr_rootFile]"
   if [ ! "$_vr_FILE_ESISTS" ]; then
+    _vr_rc=0
     if ! isroot; then
       sudo touch "$_vr_rootFile" && \
-      sudo chown "$user" "$_vr_rootFile"
-      handle_result $? "created for nonroot user" "failed nonroot" "$notice" || vr_ret=$(( vr_ret | 2 ))
+      sudo chown "$user" "$_vr_rootFile" || _vr_rc=$?
+      handle_result "$_vr_rc" "created for nonroot user" "failed nonroot" "$notice" || :
     else
-      touch "$_vr_rootFile"
-      handle_result $? "created for root" "failed as root" "$notice" || vr_ret=$(( vr_ret | 2 ))
+      touch "$_vr_rootFile" || _vr_rc=$?
+      handle_result "$_vr_rc" "created for root" "failed as root" "$notice" || :
     fi
+    [ "$_vr_rc" -eq 0 ] || vr_ret=$(( vr_ret | 2 ))
   elif ! isroot && [ ! -w "$_vr_rootFile" ]; then
+      _vr_rc=0
     sudo chown "$user" "$_vr_rootFile" && \
-    sudo chmod u+w "$_vr_rootFile"
-    handle_result $? "set perms" "failed to set perms" "$notice" || vr_ret=$(( vr_ret | 4 ))
+    sudo chmod u+w "$_vr_rootFile" || _vr_rc=$?
+    handle_result "$_vr_rc" "set perms" "failed to set perms" "$notice" || :
+    [ "$_vr_rc" -eq 0 ] || vr_ret=$(( vr_ret | 4 ))
   else
-    handle_result 0 "exists, and root need not modify" '' "$notice"
+    handle_result 0 "exists, and root need not modify" '' "$notice" || :
   fi
 
-  unset _vr_rootFile _vr_dir
-  return "$vr_ret"
+  set -- "$vr_ret"
+  unset _vr_rootFile _vr_dir _vr_rc vr_ret
+  return "$1"
 }
 # @usage validate_root_file <file>
 # @args $1 _vr_rootFile: path to the target file
@@ -6065,45 +7398,47 @@ validate_logfile()  # validate existence and ownership of logFile
 { _logFile_owner_uid=""; _logFile_group_gid=""
   _user_uid=""; _user_gid=""
   _vl_msg=""
-  _env_LOGGING="$LOGGING"        ### NOTE: turning off logging until logFile is validated ###
+  _vl_saved_LOGGING="$LOGGING"        ### NOTE: turning off logging until logFile is validated ###
   LOGGING="$FALSE"
   j_msg "-${info}" -n -m "looking for logFile [${logFile}]"
   if [ ! -f "${logFile}" ] ; then
-      handle_result 1 "found" "not found" "$info"
+      handle_result 1 "found" "not found" "$info" || :
       _vl_msg="${BRon}Please run (as root) ${BGon}touch ${logFile}; chown ${user}:${user} ${logFile}${Boff}"
       j_msg "-${err}" "${_vl_msg}"
       yn_prompt "${BYon}Would you like me to do that for you now?"
       case "$answer" in
         [yY]*)
           if fix_logfile; then
-            LOGGING="$_env_LOGGING"
-            unset -v _env_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
+            LOGGING="$_vl_saved_LOGGING"
+            unset -v _vl_saved_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
             return 0
           else
-            LOGGING="$_env_LOGGING"
-            unset -v _env_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
+            LOGGING="$_vl_saved_LOGGING"
+            unset -v _vl_saved_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
             return 1
           fi
           ;;
         *)
-          LOGGING="$_env_LOGGING"
-          unset -v _env_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
+          LOGGING="$_vl_saved_LOGGING"
+          unset -v _vl_saved_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
           return 1
           ;;
       esac
   else
-      handle_result 0 "found" "not found" "$info"
+      handle_result 0 "found" "not found" "$info" || :
       j_msg "-${notice}" -nm "checking if logFile is writable by user [$user]"
       # instead of checking if the file ownership matches the current user
       # just ckeck if it is writable by the current user
       if [ -w "$logFile" ]; then
           # the file is writable - done here; all good
-          handle_result 0 "yes" "no" "$notice"
-          LOGGING="$_env_LOGGING"
-          return 0
+          handle_result 0 "yes" "no" "$notice" || :
+          LOGGING="$_vl_saved_LOGGING"
+         unset -v _vl_saved_LOGGING _vl_msg
+         unset -v _logFile_owner_uid _logFile_group_gid _user_uid _user_gid
+         return 0
       else
           # not writable - figure out what can be done about that
-          handle_result 1 "yes" "no" "$notice"
+          handle_result 1 "yes" "no" "$notice" || :
           j_msg "-${err}" "logFile [${logFile}] is not writable by user [$user]\n"
           # check ownership
           j_msg "-${notice}" -m -n "checking logFile ownership"
@@ -6130,24 +7465,24 @@ validate_logfile()  # validate existence and ownership of logFile
       case "$answer" in
         [yY]*)
           if fix_logfile; then
-            LOGGING="$_env_LOGGING"
-            unset -v _env_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
+            LOGGING="$_vl_saved_LOGGING"
+            unset -v _vl_saved_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
             return 0
           else
-            LOGGING="$_env_LOGGING"
-            unset -v _env_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
+            LOGGING="$_vl_saved_LOGGING"
+            unset -v _vl_saved_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
             return 1
           fi
           ;;
         *)
-          LOGGING="$_env_LOGGING"
-          unset -v _env_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
+          LOGGING="$_vl_saved_LOGGING"
+          unset -v _vl_saved_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
           return 1
           ;;
       esac
   fi # existence
-  LOGGING="$_env_LOGGING"
-  unset -v _env_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
+  LOGGING="$_vl_saved_LOGGING"
+  unset -v _vl_saved_LOGGING _logFile_owner_uid _logFile_group_gid _user_uid _user_gid _vl_msg
   return 0
 }
 # @usage validate_logfile
@@ -6189,31 +7524,43 @@ fix_logfile() #(POSIX) minimalist validation of logfile
 # @append wherein validate_dir wants to chown the entire dir to user
 
 validate_file()  # validate or create status file $1 - writable/owned by user
-{ vf_ret=0
+{ vf_ret=0 _vf_rc=0
+  # A sequence must never request creation, chown or chmod during validation.
+  if [ "$#" -eq 2 ] && [ "$1" = --check-only ]; then
+    [ -f "$2" ] && [ -w "$2" ] || vf_ret=1
+    return "$vf_ret"
+  fi
   [ $# -ne 1 ] && { j_msg "-${err}" "Error: must specify file_to_validate" ; return 1 ; }
   _vf_file_to_validate=$1
   _vf_dir_to_validate="${_vf_file_to_validate%/*}"   #equivalent to dirname, but w/o subshell function call
   # just in case the file is in the current directory (name passed w/o path)
   [ "$_vf_dir_to_validate" = "$_vf_file_to_validate" ] && _vf_dir_to_validate="."
-  validate_dir "$_vf_dir_to_validate"
+  if ! validate_dir "$_vf_dir_to_validate"; then
+    unset -v _vf_file_to_validate _vf_dir_to_validate _vf_rc
+    return 1
+  fi
   j_msg "-${info}" -m -n "validating file $_vf_file_to_validate"
   if [ -w "${_vf_file_to_validate}" ] ; then
-    handle_result $TRUE "valid" "" "$info"
+    handle_result $TRUE "valid" "" "$info" || :
   else
     # use sudo in case current user is not root
     j_msg "-${info}" -mp -n "${BYon} creating/fixing${Boff}"
+    _vf_rc=0
     sudo sh -c "
       touch '${_vf_file_to_validate}' && chown '${user}:${user}' '${_vf_file_to_validate}'
-    " >/dev/null 2>&1
-    handle_result $? "file ready for owner" "failed to fix/set ownership of ${_vf_file_to_validate}" "$info" || \
-      { unset -v _vf_file_to_validate _vf_dir_to_validate; return 1 ; }
+    " >/dev/null 2>&1 || _vf_rc=$?
+    handle_result "$_vf_rc" "file ready for owner" "failed to fix/set ownership of ${_vf_file_to_validate}" "$info" || :
+    [ "$_vf_rc" -eq 0 ] || { unset -v _vf_rc _vf_file_to_validate _vf_dir_to_validate; return 1 ; }
   fi
   # final validation
-  [ -w "${_vf_file_to_validate}" ] ; vf_ret=$?
-  unset -v _vf_file_to_validate _vf_dir_to_validate
-  return "$vf_ret"
+  vf_ret=0
+  [ -w "${_vf_file_to_validate}" ] || vf_ret=$?
+  set -- "$vf_ret"
+  unset -v _vf_file_to_validate _vf_dir_to_validate _vf_rc vf_ret
+  return "$1"
 }
-# @usage validate_file <path>
+# @usage validate_file [--check-only] <path>
+# @rule --check-only requires an existing writable regular file
 # @args $1 (string) path to the status file to validate or create
 # @vars  user
 # @deps j_msg -${err}, validate_dir, j_msg "-${info}" -n, right_status, handle_result, sudo, dirname
@@ -6326,7 +7673,7 @@ _pc_action_status() # (POSIX) emit status of run_sequenct (next step to run)(las
     j_msg "-${info}" "${BYon}reading status file: [ ${BWon}${status_file}${BYon}  ]${Boff}"
     read _pas_val < "$status_file"
     # if null/non-int or 0 bump to 1; if already complete, wrap to 1
-    if ! isint "$_pas_val"  || [ "$_pas_val" -lt 1 ] || [ "$_pas_val" -ge "$num_cmds" ] ; then _pas_val=1; fi
+    if ! isint "$_pas_val"  || [ "$_pas_val" -lt 1 ] || [ "$_pas_val" -gt "$num_cmds" ] ; then _pas_val=1; fi
   fi
 #  j_msg "-${debug}" "_pas_val: $_pas_val"
   _pas_desc=$(_get_entry "$_pas_val" 1)
@@ -6352,9 +7699,9 @@ _pc_action_resume() # (POSIX) process resume flag
     j_msg "-${info}" "${BYon}reading status file: [ ${BWon}${status_file}${BYon}  ]${Boff}"
     read _par_val < "$status_file"
     # if null/non-int or 0 bump to 1; if already complete, wrap to 1
-    if ! isint "$_par_val"  || [ "$_par_val" -lt 1 ] || [ "$_par_val" -ge "$num_cmds" ] ; then _par_val=1; fi
+    if ! isint "$_par_val"  || [ "$_par_val" -lt 1 ] || [ "$_par_val" -gt "$num_cmds" ] ; then _par_val=1; fi
   else
-    # for resume, if the status file does not exist, we can't continue
+    # for resume, if the status file does not exist, we cannot continue
     die "_pc_action_resume finds no status file exists"
   fi
   # resume at stored step
@@ -6647,10 +7994,9 @@ process_compound_arg()    # process a compount argument
 # @ret return 1 if error
 
 run_sequence() # (POSIX) run command sequence; $1=status_file, $2=start, $3=stop
-{ rs_ret=0
+{ _rs_rc=0   # right_status owns rs_ret and may overwrite it on every step
   # guard 1 - minimum arguments check (status, start, stop, + at least 1 cmd)
   [ $# -lt 3 ] && { j_msg "-${err}" "usage: run_sequence <status_file> <start> <stop>"; return 1; }
-  _rs_status_file="$1"           # assign the status file
   _rs_start="${2:-1}"            # guard 2 - start step (default to zero but ensure it is an integer in range)
   ! isint "$_rs_start" && { j_msg "-${err}" "run_sequence: start_step '$2' must be an integer 1 - ${num_cmds}"; return 1; }
   if [ "$_rs_start" -lt 1 ] || [ "$_rs_start" -gt "$num_cmds" ]; then
@@ -6659,6 +8005,13 @@ run_sequence() # (POSIX) run command sequence; $1=status_file, $2=start, $3=stop
   ! isint "$_rs_stop" && { j_msg "-${err}" "run_sequence: stop_step '$3' must be '' or an integer 1 - ${num_cmds}"; return 1; }
   if [ "$_rs_stop" -lt 1 ] || [ "$_rs_stop" -gt "$num_cmds" ]; then
     j_msg "-${err}" "run_sequence: stop_step '$3' must be '' or an integer 1 - ${num_cmds}"; return 1; fi
+  # Check the explicit operand before any command can run.
+  if ! validate_file --check-only "$1"; then
+    j_msg "-${err}" "run_sequence: expected writable status file [$1]" || :
+    unset -v _rs_start _rs_stop
+    return 1
+  fi
+  _rs_status_file="$1"
   # initialize both starting step (command) and loop counter
   _rs_step="$_rs_start"   # points to the number of the actual command that is "up" next (gets wrapped to 1 after num_cmds)
   _rs_count="$_rs_start"  # points to current step + 1 (does NOT wrap at num_cmds; so loop can detect completion)
@@ -6696,20 +8049,20 @@ run_sequence() # (POSIX) run command sequence; $1=status_file, $2=start, $3=stop
         separator "$PN" "(step [$_rs_step]: $_rs_desc)"
         j_msg "-${notice}" -p -M "$idx_hammer" "${BCon}Executing step [${Mon}$_rs_step${BCon}]: ${BYon}${_rs_clean_cmd}${Boff}"
         # eval expands variables inside the string
-        eval "$_rs_cmd"; _rs_result=$?
+        _rs_result=0; eval "$_rs_cmd" || _rs_result=$?
         ### don't die - let the calling script decide what to do based on return
         ### handle_result $_rs_result || die "failed to execute step [$_rs_step]: $_rs_clean_cmd"
-        # display/log result and set bit in rs_ret status binary bitmask
+        # display/log result and set bit in _rs_rc status binary bitmask
         j_msg "-${notice}" -n -p "${BWon}step [${Mon}$_rs_step${BWon}] result:"
-        handle_result "$_rs_result" '' "failed with exit code [$_rs_result]" "${notice}" || \
-            rs_ret=$(( rs_ret | 1 << _rs_step )) ;;
+        handle_result "$_rs_result" '' "failed with exit code [$_rs_result]" "${notice}" || :
+        [ "$_rs_result" -eq 0 ] || _rs_rc=$(( _rs_rc | (1 << _rs_step) )) ;;
       [Ss]* )
         _rs_msg="${BYon}Skipping step [${_data_color}${_rs_step}${BYon}]:"
         _rs_msg="${_rs_msg} ${_op_color}${_rs_desc}${BYon} as instructed${Boff}"
         j_msg "-${notice}" -p "$_rs_msg" ;;
       * )
         j_msg "-${notice}" -p "${BRon}Aborting sequence, as instructed${Boff}"
-        rs_ret=1; break ;;
+        _rs_rc=1; break ;;
     esac
     # use 1-indexed modular increment to wrap _rs_step back to 1 at num_cmds
     # but just increment _rs_count w/o wrap, so loop can detect completion
@@ -6717,12 +8070,24 @@ run_sequence() # (POSIX) run command sequence; $1=status_file, $2=start, $3=stop
     _rs_count=$(( _rs_count + 1 ))
     # store the pointer to the command that is actually "up" next (not the loop counter)
     j_msg "-${info}" -n -m "writing step (next up) to status_file =>"
-    printf '%s\n' "$_rs_step" > "$status_file"
-#    handle_result $? "$_rs_step" "failed to write step [$_rs_step] to status_file [$status_file]" ${info} || rs_ret=1
+    # Stop on lost progress. The completed command must never be retried here.
+    if ! printf '%s\n' "$_rs_step" > "$_rs_status_file"; then
+      _rs_rc=1
+      j_msg "-${info}" -mp -n " [$_rs_step]" || :
+      right_status 1 "$info" || :
+      j_msg "-${err}" "run_sequence: cannot save next step to [$_rs_status_file]" || :
+      break
+    else
+      j_msg "-${info}" -mp -n " [$_rs_step]" || :
+      right_status 0 "$info" || :
+    fi
   done
   unset -v _rs_status_file _rs_step _rs_cmd _rs_result _rs_entry _rs_desc
   unset -v _rs_response _rs_clean_cmd _rs_start _rs_stop _rs_msg _rs_result
-  return "$rs_ret"
+  # stash _rs_rc in $1 so scratch var can be unset pre-return w/o losing its val
+  set -- "$_rs_rc"
+  unset -v _rs_rc
+  return "$1"
 }
 # @usage: run_sequence <status_file> <start> <stop>
 # @args: $1 (string) path to sequence status file
@@ -6731,7 +8096,8 @@ run_sequence() # (POSIX) run command sequence; $1=status_file, $2=start, $3=stop
 # @args: $3 (int) stopping step (1-indexed)
 # @rule: $3 stop must be '' or integer 1 - num_cmds(default)
 # @vars: INTERACTIVE, logFile, PN, US, _data_color, _op_color
-# @ret: 0 on success, 1 on abort, or bitmask of failed steps
+# @ret: 0 on success, 1 on abort or status-file error, or failed-step mask
+# @deps: validate_file --check-only before the first step
 # @deps: isint, yns_prompt, separator, j_msg -${notice}, handle_result, strip_ansi, _translate_escapes
 
 linear_search() # (POSIX) linear seart for needle $1 in haystack (global cmd_seq_file)

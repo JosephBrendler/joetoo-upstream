@@ -46,3 +46,437 @@ An actual reporting-system failure should be represented in the returned reporti
 Deferred independently of joetoo-kwin Step 1.9 source-release preparation. Not currently a release blocker for joetoo-kwin.
 
 Discovered during the December 2026 refactoring of `tools/joetoo-kwin-stage-upstream` in `joetoo-ai/workspace/projects/joetoo-kwin`.
+
+### Follow-on implementation — 2026-12-23
+
+The joetoo-aar integration candidate corrects handle_result() to
+retain the descriptive emission status independently of the action
+outcome and right_status() result.
+
+Further investigation confirmed an inherited deficiency in emit():
+failures of output and logging operations were not consistently
+represented in its returned status.
+
+A corrective implementation is under development to accumulate
+individual reporting-failure bits in emit_ret and explicitly return
+that bitmask from the emission subshell.
+
+Qualification must establish successful emission, intentional
+suppression, individual and combined emission failures, and correct
+propagation through handle_result() and j_aar().
+
+The j_msg() long-message path also requires review for preservation
+of intermediate emission failures.
+
+Status: OPEN — corrective implementation and qualification in progress.
+
+## SHJ-002 — Introduce structural metadata for header sections and subsections
+
+**Status:** OPEN — deferred enhancement and metadata ownership correction  
+**Classification:** Documentation extraction and presentation  
+**Recorded:** 2026-12-23  
+**Component:** `toc()`, `summarize_header()`, `_sh_render_buffered_tag()`
+
+### Source observation
+
+Major and minor section headings in script_header_joetoo use
+function-level @note tags as a workaround to preserve the visibility
+of section groupings in generated summaries.
+
+The extraction logic associates these notes with the preceding
+function, rather than recognizing them as structural headings.
+
+For example, targeted metadata extraction for j_aar() includes
+the following section's heading even though that heading is not
+part of the function's documentation.
+
+### Proposed behavior
+
+Introduce two structural metadata tags, documented in the metadata
+key associated with toc():
+
+    # @section 6 Logging/Messaging & UI/Layout Framework
+    # @subsection 6.c Unicode/Emoji UI/Layout tools
+
+These tags should be recognized independently of function metadata.
+
+When encountering a structural heading, the parser should complete
+any buffered metadata belonging to the preceding function and clear
+its function-ownership and continuation state.
+
+Normal summaries should render the headings in source order,
+using separator() or a suitable heading renderer, with distinct
+major and minor heading styles.
+
+Targeted function summaries should include only the requested
+function's own metadata.
+
+Preserve genuine @note entries.
+
+### Acceptance criteria
+
+- Document both structural tags in the metadata key.
+- Preserve appropriate section grouping in normal and quiet summaries.
+- Exclude unrelated headings from targeted function summaries.
+- Preserve @append and @cont semantics.
+- Avoid lost or duplicated metadata at section and file boundaries.
+- Qualify both Unicode and ASCII presentation.
+- Verify behavior across the supported POSIX shell implementations.
+
+### Disposition
+
+Deferred from the joetoo-aar integration project to a subsequent
+script_header_joetoo maintenance or modernization project.
+
+The smart_wrap_n() portability correction qualified during Step 9D
+is independent of this proposed metadata restructuring.
+
+Reference: joetoo-ai/workspace/projects/joetoo-aar/
+evidence/step9d-native-2026-12-22.md
+
+## SHJ-003 — Investigate Unicode display-width portability and termination
+
+**Status:** OPEN — confirmed portability concerns; investigation deferred  
+**Classification:** Unicode processing and POSIX portability  
+**Recorded:** 2026-12-23  
+**Component:** `utf8_string_width()`, `get_msg_len()`, associated UI functions
+
+### Source observation
+
+The Unicode display-width implementation combines shell printf
+character-to-number conversions, parameter expansion, byte-oriented
+substring extraction and precomputed Unicode-width lookup tables.
+
+These operations may have different byte-oriented or character-oriented
+behavior across shell implementations and locales.
+
+The implementation also uses dynamic printf precision (%.*s), which
+was independently identified as unsupported by yash during metadata
+formatting qualification.
+
+### Observed behavior
+
+During the joetoo-aar Step 9D portability investigation:
+
+- ksh reported an invalid character-constant warning while processing
+  non-ASCII input.
+- mksh reported additional characters being ignored during character
+  conversion.
+- Both ksh and mksh failed the Unicode-width probe.
+- yash successfully processed the initial ASCII and accented Latin
+  samples, but the subsequent Unicode-width probe timed out.
+- zsh completed the probe, but some width results differed from the
+  Bash reference.
+
+Related diagnostic behavior was observed before the experimental
+printf portability changes. The wider experiment was not adopted
+into the qualified integration candidate.
+
+A comparison with Bash is useful diagnostic evidence, but does not
+by itself establish the correct display width of every Unicode
+sequence.
+
+### Suspected failure modes
+
+- Conflicting assumptions concerning byte and character extraction.
+- Shell-dependent interpretation of printf character constants.
+- Unsupported dynamic precision syntax.
+- Failure to consume input on an iteration of a decoding loop.
+- Inconsistent treatment of combining characters, variation selectors,
+  zero-width joiners and multi-codepoint emoji sequences.
+
+The specific cause of the yash timeout remains to be established.
+
+### Expected behavior
+
+Unicode-width calculations should terminate for all supported input,
+produce consistent results according to the documented width policy,
+and avoid unexpected shell diagnostics.
+
+Unsupported or malformed input should have an explicitly defined
+fallback behavior.
+
+### Next action
+
+- Isolate byte extraction and numeric conversion behavior per shell
+  and locale.
+- Reproduce and diagnose the yash timeout with bounded tests.
+- Establish reference widths for ASCII, accented Latin characters,
+  combining sequences, wide characters and representative emoji.
+- Verify that each decoding-loop iteration consumes input or exits
+  through a controlled fallback.
+- Evaluate the effect on wrapping, alignment, status indicators and
+  box rendering.
+- Qualify the corrected implementation across supported shells.
+
+### Disposition
+
+Deferred independently of the joetoo-aar release.
+
+Only the narrow smart_wrap_n() correction required for successful
+metadata extraction was incorporated in Step 9D.
+
+Reference: joetoo-ai/workspace/projects/joetoo-aar/
+QUALIFICATION.md and evidence/step9d-native-2026-12-22.md
+
+
+## SHJ-004 — Preserve and propagate intermediate reporting failures in j_msg()
+
+**Status:** OPEN — investigation and corrective implementation deferred
+**Classification:** Reporting failure propagation deficiency
+**Recorded:** 2026-12-23
+**Component:** script_header_joetoo, j_msg(), emit(),
+_maybe_smart_wrap_n(), smart_wrap_n()
+
+### Source observation
+
+The j_msg() function has several message presentation paths.
+
+For short messages and messages requesting newline termination,
+j_msg() delegates emission directly to emit().
+
+For longer messages requiring status-line accommodation, j_msg()
+performs multiple operations:
+
+1. Emit the message prefix to the authorized destinations.
+2. Emit the message body to the logfile, subject to logging policy.
+3. Determine whether screen output is authorized.
+4. Render the message body using smart_wrap_n(), when appropriate.
+
+The current implementation does not consistently retain the return
+status of each intermediate reporting operation. Its final assignment
+of jm_ret from $? may therefore represent only the last operation.
+
+A successful subsequent operation, or intentional suppression of an
+operation, may mask an earlier reporting failure.
+
+Additionally, an unguarded reporting failure may cause premature
+termination under set -e, preventing completion of the remaining
+reporting operations.
+
+### Relationship to SHJ-001
+
+The corrective work undertaken during joetoo-aar integration
+introduces meaningful reporting-failure status propagation in emit().
+
+The revised emit() accumulates individual failure bits representing:
+
+- Preliminary logfile writability failure.
+- STDOUT emission failure.
+- STDERR emission failure.
+- Logfile classification, filtering or write failure.
+
+For these results to remain useful to callers of j_msg(), all
+intermediate emit() return statuses must be appropriately preserved
+and propagated.
+
+### Expected behavior
+
+j_msg() should return a meaningful indication of the overall health
+of its reporting operation, including failures of intermediate
+operations.
+
+A subsequent successful emission must not erase an earlier failure.
+
+Intentional policy-based suppression must not be classified as a
+reporting failure.
+
+Reporting failures should remain distinguishable from action failures
+when consumed by the AAR family.
+
+### Next action
+
+- Review all j_msg() presentation and logging paths.
+- Review return-status contracts of emit(), smart_wrap_n(), and
+  other called reporting functions.
+- Distinguish policy decisions from operational failures in
+  _maybe_smart_wrap_n().
+- Determine an appropriate accumulated reporting-status contract
+  for j_msg(), including preservation of emit() failure bits.
+- Avoid collisions between independent helper return-code namespaces.
+- Review all callers for compatibility with the resulting contract,
+  including callers executing under set -e.
+- Qualify individual and combined failures, including failures of
+  intermediate operations followed by successful operations.
+- Qualify short, long, newline-terminated, partial-line, screen-only,
+  logfile-only, combined and intentionally suppressed messages.
+- Preserve successful message formatting and logfile output, except
+  where intentional corrective changes are documented.
+- Update framework documentation, metadata and relevant skills.
+
+### Disposition
+
+Identified during Step 9E of the joetoo-aar integration project.
+
+Related to SHJ-001, but retained separately because the scope
+extends beyond descriptive emission reporting in handle_result()
+to the general-purpose messaging infrastructure.
+
+Defer implementation until disposition of the current SHJ-001
+correction and qualification. Reassess release-blocking status
+if AAR integration testing reveals a material propagation failure.
+
+## SHJ-005 — Reconcile explicit emoji selection with Unicode-disable policy
+
+**Status:** OPEN — investigation and policy reconciliation deferred
+**Classification:** Messaging policy and demonstration inconsistency
+**Recorded:** 2026-12-24
+**Component:** script_header_joetoo, j_msg(), _parse_msg_options(),
+emit(), demonstrate_header
+
+### Observed behavior
+
+During native qualification of the joetoo-aar integration,
+demonstrate_header reported two failed assertions in its messaging
+and logging demonstration.
+
+With UNICODE_DISABLE=$TRUE:
+
+- j_msg -M did not produce the expected severity-selected emoji.
+- j_msg -M "$idx_fire" did not produce the expected fire emoji.
+
+Both produced ASCII fallback prefixes instead.
+
+The original upstream 1.0.17 header and the qualified AAR integration
+header produced identical output bytes and return statuses in
+independent Bash and dash comparison probes.
+
+### Source observation
+
+_parse_msg_options() implements explicit emoji selection through
+the PREMOJI bit and the PREMOJI_IDX field.
+
+However, emit() subsequently applies its Unicode policy:
+
+    if [ ! "$UNICODE_CAPABLE" ] || [ "$UNICODE_DISABLE" ]; then
+        [ "$_PREMOJI" -eq 1 ] && { _PREFIX=1; _PREMOJI=0; }
+    fi
+
+This effectively gives UNICODE_DISABLE precedence over explicit
+emoji selection, including the -M option.
+
+The original intended contract may have permitted -M to override
+UNICODE_DISABLE. It remains to be established whether the current
+implementation represents an intentional policy revision or an
+unintended departure from that contract.
+
+### Next action
+
+- Establish the intended precedence between UNICODE_CAPABLE,
+  UNICODE_DISABLE, default severity-based emoji selection,
+  explicit -M selection, and -m suppression.
+- Distinguish terminal capability from user-selected presentation
+  policy.
+- Reconcile implementation, usage documentation, function metadata
+  and demonstration expectations.
+- Qualify default, explicitly selected and suppressed emoji
+  presentation under capable and incapable terminal environments.
+- Investigate why demonstrate_header reports its messaging and
+  logging module as successful despite the two failed assertions.
+
+### Disposition
+
+Confirmed inherited behavior, not a joetoo-aar integration regression.
+
+Defer to subsequent script_header_joetoo maintenance or modernization.
+Not a blocker for the current AAR release.
+
+Reference: joetoo-ai/workspace/projects/joetoo-aar/ Step 9E.6
+native transferred-source qualification.
+
+## SHJ-006 — Correct incomplete emoji normalization in logfile filtering
+
+**Status:** OPEN — defect reproduced; corrective implementation deferred
+**Classification:** Logging filter deficiency
+**Recorded:** 2026-12-24
+**Component:** script_header_joetoo, emit(), SED_LOG_FILTER,
+script_header_joetoo_uiassets, ui_asset_compiler
+
+### Observed behavior
+
+During Step 9E native qualification, single-line emoji emission
+tests demonstrated that literal Unicode emoji could remain in
+logfile output despite the intended normalization performed by
+SED_LOG_FILTER.
+
+The behavior was also present in the original upstream header.
+
+Subsequent native execution of demonstrate_header independently
+confirmed the behavior in ordinary application logging:
+
+- Soccer ball and trophy emoji remained in j_msg() message content.
+- Success and failure emoji remained in right_status() indicators.
+
+The observed result contradicts the intended conversion of
+recognized presentation glyphs into textual logfile equivalents.
+
+### Identified cause
+
+The generated SED_LOG_FILTER contains the following multiline
+aggregation instructions before its emoji substitution rules:
+
+    :a;N;$!ba;
+
+When processing single-line input, the N command encounters EOF.
+GNU sed then completes processing without executing subsequent
+emoji substitution instructions.
+
+An isolated test of the qualified SED_LOG_FILTER confirmed that
+single-line soccer ball, trophy, success and failure emoji were
+retained, whereas equivalent multiline input produced the
+following textual substitutions:
+
+    [LEGACY] [WIN] Ok !!
+
+The corresponding substitution rules therefore exist, but are
+not consistently reached.
+
+Other normalization deficiencies, including differences in
+variation-selector sequences and registry coverage, remain to
+be investigated.
+
+### Expected behavior
+
+Recognized UI glyphs should be normalized consistently in logfile
+output, independently of:
+
+- Single-line or multiline message content.
+- Presence or absence of a trailing newline.
+- Full-line or partial-line emission.
+- Whether the message originates in j_msg(), right_status(),
+  handle_result() or another emit() caller.
+
+The intended treatment of arbitrary Unicode text should be
+distinguished from normalization of registered UI assets.
+
+Terminal presentation should remain unaffected.
+
+### Next action
+
+- Review the generated sed program, particularly its aggregation
+  and end-of-input handling.
+- Review emoji registry coverage and variation-selector handling.
+- Correct the generating source in ui_asset_compiler rather than
+  relying on a manual edit of generated UI assets.
+- Qualify single-line, multiline, empty and partial-line input.
+- Verify emoji substitution, ANSI stripping, escape normalization
+  and newline handling independently.
+- Preserve the corrected emit() reporting-failure contract.
+- Verify successful terminal rendering and logfile delivery.
+
+### Disposition
+
+Confirmed inherited logging-filter defect, not a joetoo-aar
+integration regression.
+
+Deferred from the current AAR release because correction involves
+the wider messaging, logging and generated UI asset infrastructure.
+
+Reference:
+joetoo-ai/workspace/projects/joetoo-aar/evidence/
+step9e5-native-2026-12-23.md
+
+Additional native evidence: demonstrate_header, messaging and
+logging demonstration, 2026-12-24.
+
+

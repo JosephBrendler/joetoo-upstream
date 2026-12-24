@@ -1,0 +1,38 @@
+digraph j_aar {
+  graph [rankdir=TB, fontname="DejaVu Sans", nodesep=0.35, ranksep=0.38, dpi=160];
+  node  [shape=box, style="rounded,filled", fillcolor="#eaf3ff", color="#4a78b5", fontname="DejaVu Sans", fontsize=11, margin="0.14,0.07"];
+  edge  [color="#555555", fontname="DejaVu Sans", fontsize=9];
+
+  // entry points
+  e1 [shape=oval, fillcolor="#dff3df", color="#3d8b40", label="ENTRY 1\ncall j_aar()"];
+  e2 [shape=oval, fillcolor="#dff3df", color="#3d8b40", label="ENTRY 2 or 3\nannounce with j_msg,\nrun the action, save $?"];
+  e4 [shape=oval, fillcolor="#dff3df", color="#3d8b40", label="ENTRY 4\ndecode a saved\nmask and detail"];
+
+  parse [label="j_aar(): parse options, validate\n(misuse returns 2, nothing runs)"];
+  run   [label="Optional opening announcement\nRun the action once, save its status\nOptional result line"];
+  hr    [label="handle_result()\nselect and emit descriptive text"];
+  rs    [label="right_status()\nbuild, position and emit the indicator\npublishes rs_ret, rs_detail"];
+  hrp   [label="handle_result() combines text and indicator\npublishes hr_ret, hr_detail, hr_action_rc,\nhr_rs_ret, hr_text_rc"];
+  aarp  [label="j_aar() publishes\naar_ret, aar_action_rc, aar_report_ret,\naar_detail and related results"];
+  diag  [shape=diamond, fillcolor="#fff6d8", color="#b08900", label="--diagnose on the outer call,\nand an unexpected fault?"];
+  dec   [label="decode_right_status()\nexplain each set bit\npublishes drs_ret, drs_detail"];
+  ret   [shape=oval, label="Return to caller"];
+
+  e1 -> parse -> run;
+  run -> hr [label="descriptive (default)"];
+  run -> rs [label="--no-descriptive"];
+  e2 -> hr [color="#3d8b40", penwidth=1.6, label="handle_result STATUS"];
+  e2 -> rs [color="#3d8b40", penwidth=1.6, label="right_status STATUS"];
+  hr -> rs;
+  rs -> hrp [label="called by handle_result"];
+  rs -> aarp [label="from j_aar,\nindicator only"];
+  rs -> diag [label="called directly"];
+  hrp -> aarp [label="called by j_aar"];
+  hrp -> diag [label="called directly"];
+  aarp -> diag;
+  diag -> dec [label="yes"];
+  diag -> ret [label="no"];
+  e4 -> dec [color="#3d8b40", penwidth=1.6];
+  dec -> ret;
+  {rank=same; e1; e2;}
+}

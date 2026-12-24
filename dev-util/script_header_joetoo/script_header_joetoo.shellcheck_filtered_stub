@@ -1,0 +1,1198 @@
+#!/bin/bash
+# Copyright 2014-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# script_header_joetoo.stub - ShellCheck look-ahead definition layer
+# *** Generated automatically by make_shellcheck_stubs.sh (Do not edit) ***
+# SC2034: Variable appears to be unused
+#   (disable when exporting, using externally, or dynamically referencing via namerefs (declare -n) or eval,
+#    which ShellCheck cannot always track.)
+# SC2120: Function references arguments, but the caller does not pass any
+#   (disable when arguments are optional, or if the function relies on default fallback values)
+# SC2329: This function is never invoked
+#   (disable when context is not checked)
+# shellcheck disable=SC2034,SC2120,SC2329
+
+# ---{ functions designed to terminate ]------------------------------------
+# do not use dummys for these, so shellcheck understands control structure
+usage() { printf '[stub usage]\n' >&2; leave; }
+die() { printf '[stub fatal] %s\n' "$*" >&2; exit 1; }
+leave() { printf '[stub exit] %s\n' "$*" >&2; exit 0; }
+
+# ---[ header: script_header_joetoo ]---------------------------------------------
+B_RGB_FG() { :; }
+CLR() { :; }
+CPR() { :; }
+CUB() { :; }
+CUD() { :; }
+CUF() { :; }
+CUP() { :; }
+CUU() { :; }
+DECRST() { :; }
+DECSET() { :; }
+EL() { :; }
+HCU() { :; }
+HVP() { :; }
+QCC() { :; }
+QCR() { :; }
+RCP() { :; }
+RGB_BG() { :; }
+RGB_FG() { :; }
+SCP() { :; }
+SCU() { :; }
+TrueFalse() { :; }
+alpha_words() { :; }
+alphasort_usefile() { :; }
+app_configure() { :; }
+ask_pass() { :; }
+b2d() { :; }
+b2h() { :; }
+b2o() { :; }
+box_esca() { :; }
+box_msg() { :; }
+box_shift() { :; }
+bremoji() { :; }
+bremojis() { :; }
+bremojis2() { :; }
+checkboot() { :; }
+checknotroot() { :; }
+checkroot() { :; }
+checkshell() { :; }
+color() { :; }
+confirm_continue_or_exit() { :; }
+d2b() { :; }
+d2h() { :; }
+d2o() { :; }
+d_do() { :; }
+debug_marker() { :; }
+decode_right_status() { :; }
+display_vars() { :; }
+emit() { :; }
+emit_utf8_from_hex() { :; }
+emoji_safe() { :; }
+fe() { :; }
+fix_logfile() { :; }
+format_warning() { :; }
+full_repeat() { :; }
+get_longest() { :; }
+get_msg_len() { :; }
+get_severity() { :; }
+h2b() { :; }
+h2d() { :; }
+h2o() { :; }
+handle_result() { :; }
+idx_of_emoji() { :; }
+initialize_vars() { :; }
+is_utf8_terminal() { :; }
+is_valid_timestamp() { :; }
+isfloat_posix() { :; }
+ishexint() { :; }
+isint() { :; }
+isipv4() { :; }
+isipv6() { :; }
+isnumeric() { :; }
+isroot() { :; }
+j_msg() { :; }
+left_most() { :; }
+linear_search() { :; }
+loggit() { :; }
+maybe_format_warning() { :; }
+milli_countdown() { :; }
+milli_sleep() { :; }
+millis2time() { :; }
+my_date() { :; }
+my_short_date() { :; }
+name_of_emoji() { :; }
+o2b() { :; }
+o2d() { :; }
+o2h() { :; }
+pad() { :; }
+print_center() { :; }
+process_argument() { :; }
+process_cmdline() { :; }
+process_compound_arg() { :; }
+progress_inline() { :; }
+pur() { :; }
+register_cleanup_hook() { :; }
+repeat() { :; }
+right_most() { :; }
+right_status() { :; }
+rotate_logfile() { :; }
+run_sequence() { :; }
+safe_fs_op() { :; }
+safe_sudo_fs_op() { :; }
+secs2time() { :; }
+separator() { :; }
+sh_countdown() { :; }
+show_config() { :; }
+show_result() { :; }
+smart_wrap_n() { :; }
+ssh_wrapper() { :; }
+status_color() { :; }
+strip_ansi() { :; }
+summarize_header() { :; }
+swr() { :; }
+termheight() { :; }
+terminal_mouse_off() { :; }
+termwidth() { :; }
+test_colors() { :; }
+test_terminal() { :; }
+timestamp() { :; }
+toc() { :; }
+u_box_msg() { :; }
+u_echo() { :; }
+unlock_luks_devices() { :; }
+utf8_string_width() { :; }
+validate_dir() { :; }
+validate_file() { :; }
+validate_logfile() { :; }
+validate_root_file() { :; }
+vercomp() { :; }
+vt_init() { :; }
+wipe_device() { :; }
+yn_prompt() { :; }
+yns_prompt() { :; }
+# ---[ header: script_header_joetoo_uiassets ]------------------------------------
+# ---[ header: script_header_joetoo_unicode ]-------------------------------------
+# ---[ header: script_header_joetoo_registries ]----------------------------------
+# ---[ header: script_header_joetoo_ssh ]-----------------------------------------
+load_key() { :; }
+start_ssh_agent() { :; }
+stop_ssh_agent() { :; }
+toc() { :; }
+unload_key() { :; }
+# ---[ header: script_header_joetoo_compat ]--------------------------------------
+E_message() { :; }
+E_message_n() { :; }
+W_message() { :; }
+alert_msg() { :; }
+crit_msg() { :; }
+dE_message() { :; }
+dE_message_n() { :; }
+d_echo() { :; }
+d_echo_n() { :; }
+d_handle_result() { :; }
+d_log_E_message() { :; }
+d_log_E_message_n() { :; }
+d_log_echo() { :; }
+d_log_echo_e() { :; }
+d_log_echo_e_n() { :; }
+d_log_echo_n() { :; }
+d_log_handle_result() { :; }
+d_log_message() { :; }
+d_log_message_n() { :; }
+d_log_right_status() { :; }
+d_log_separator() { :; }
+d_message() { :; }
+d_message_n() { :; }
+d_right_status() { :; }
+de_echo() { :; }
+de_echo_n() { :; }
+debug_do() { :; }
+debug_echo_e_msg_n() { :; }
+debug_echo_msg() { :; }
+debug_echo_msg_n() { :; }
+debug_handle_result() { :; }
+debug_msg() { :; }
+debug_msg_n() { :; }
+debug_right_status() { :; }
+echo_e_msg() { :; }
+echo_e_msg_n() { :; }
+echo_msg() { :; }
+echo_msg_n() { :; }
+echo_n_long() { :; }
+emerg_msg() { :; }
+error_msg() { :; }
+info_echo_e_msg_n() { :; }
+info_echo_msg() { :; }
+info_echo_msg_n() { :; }
+info_handle_result() { :; }
+info_msg() { :; }
+info_msg_n() { :; }
+info_right_status() { :; }
+isnumber() { :; }
+legacy_wrapper_dispatch() { :; }
+log_E_message() { :; }
+log_E_message_n() { :; }
+log_echo() { :; }
+log_echo_e() { :; }
+log_echo_e_n() { :; }
+log_echo_n() { :; }
+log_handle_result() { :; }
+log_message() { :; }
+log_message_n() { :; }
+log_right_status() { :; }
+log_separator() { :; }
+log_show_config() { :; }
+message() { :; }
+message_n() { :; }
+new_prompt() { :; }
+non_stty_right_status() { :; }
+notice_echo_msg() { :; }
+notice_msg() { :; }
+notice_msg_n() { :; }
+prompt() { :; }
+warn_msg() { :; }
+# ---[ header: script_header_joetoo_extended ]------------------------------------
+RGB_BG() { :; }
+RGB_FG() { :; }
+bs() { :; }
+bs_2() { :; }
+extract_distccd_settings() { :; }
+isfloat() { :; }
+isfloat_regex() { :; }
+isnumeric() { :; }
+list_unused_disks() { :; }
+map() { :; }
+progress() { :; }
+run_array() { :; }
+validate_ipv4_subnet() { :; }
+validate_ipv6_subnet() { :; }
+validate_subnet() { :; }
+
+# Consumer-filtered variable definitions (generated; do not edit)
+#!/bin/bash
+# Copyright 2014-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# script_header_joetoo.stub - ShellCheck look-ahead definition layer
+# *** Generated automatically by make_shellcheck_stubs.sh (Do not edit) ***
+# SC2034: Variable appears to be unused
+#   (disable when exporting, using externally, or dynamically referencing via namerefs (declare -n) or eval,
+#    which ShellCheck cannot always track.)
+# SC2120: Function references arguments, but the caller does not pass any
+#   (disable when arguments are optional, or if the function relies on default fallback values)
+# SC2329: This function is never invoked
+#   (disable when context is not checked)
+# shellcheck disable=SC2034,SC2120,SC2329
+
+# Define a function in which to make all the assignments, so that when
+# ShellCheck parses the stub header, they get only global scope registration as
+# recognized tokens that exist in an inactive function.
+# ShellCheck's parser still skims the function body and notes:
+# "The token bin_warning exists as a global symbol in this include tree."
+# This fulfills the requirement for Global Scope Registration and completely silences SC2154.
+# However, because the code path is wrapped inside a function that is never invoked,
+# ShellCheck's Extended Data-Flow Analysis engine flags the block as an inactive branch.
+# It completely skips building the deep, recursive timeline tracking trees for those variables.
+# Otherwise variables declared at script root shell level DO get tracked for recursion
+
+shellcheck_protection_function() {
+    # ---[ Pseudo-Booleans & Global Gating ]------------------------------------
+    TRUE=0
+    FALSE=""
+    JOETOO_ENVIRONMENT_ALREADY_SOURCED=0
+    JOETOO_FORCE_RELOAD=""
+    logFile=""
+    loglevel=5
+    verbosity=5
+    DEBUG=""
+    QUIET=""
+    LOGGING=""
+    INTERACTIVE=""
+    UNICODE_CAPABLE=0
+    UNICODE_DISABLE=""
+    PN=""
+    BUILD=""
+    user=""
+    varlist=""
+    answer=""
+    response=""
+    keyfile=""
+    edev=""
+
+    # ---[ header: script_header_joetoo ]---------------------------------------------
+    A0=""
+    A1=""
+    Aon=""
+    BACKoff=""
+    BAon=""
+    BAonBF=""
+    BBACK=""
+    BBon=""
+    BBonY=""
+    BCon=""
+    BF1=""
+    BFon=""
+    BG_DEFAULT=""
+    BGon=""
+    BLACK=""
+    BLANKLINES=""
+    BLINK=""
+    BLINKFAST=""
+    BLINKoff=""
+    BLUE=""
+    BLon=""
+    BLonBP=""
+    BMon=""
+    BNon=""
+    BOLD=""
+    BOLDon=""
+    BOon=""
+    BOonBB=""
+    BOonBN=""
+    BPon=""
+    BRon=""
+    BSon=""
+    BTon=""
+    BTonBS=""
+    BUILD=""
+    BWon=""
+    BYon=""
+    Boff=""
+    Bon=""
+    C0=""
+    C1=""
+    CBACK=""
+    COMMENTS=""
+    CONDITIONAL=""
+    CONDITIONAL_OFFSET=""
+    CPR_COL=""
+    CPR_ROW=""
+    CROSS=""
+    CROSS_dbl=""
+    CSI=""
+    CYAN=""
+    Con=""
+    DAY=""
+    DEBUG=""
+    DISPLAY=""
+    ESCoff=""
+    ESCon=""
+    ESG1=""
+    E_BAD_ARGS=""
+    E_BAD_COLOR=""
+    E_BAD_OPT=""
+    E_NOTROOT=""
+    E_ROOT=""
+    F1=""
+    FALSE=""
+    FG_DEFAULT=""
+    FORCE=""
+    FORCE_OFFSET=""
+    Fon=""
+    G0=""
+    G1=""
+    GB=""
+    GBACK=""
+    GREEN=""
+    GiB=""
+    Gon=""
+    HAVE_PSMISC_PSTREE=""
+    HOUR=""
+    H_wall=""
+    H_wall_dbl=""
+    IFS=""
+    INTERPRET=""
+    INTERPRET_OFFSET=""
+    JOETOO_ENVIRONMENT_ALREADY_SOURCED=""
+    JOETOO_HEADER_DIR=""
+    KB=""
+    KiB=""
+    LANG=""
+    LC_ALL=""
+    LC_CTYPE=""
+    LL_wall=""
+    LL_wall_dbl=""
+    LOG=""
+    LOGGING=""
+    LOG_OFFSET=""
+    LR_wall=""
+    LR_wall_dbl=""
+    Lon=""
+    MAG=""
+    MB=""
+    MBACK=""
+    MIN=""
+    MiB=""
+    Mon=""
+    N=""
+    NEWLINE=""
+    NEWLINE_OFFSET=""
+    NUL=""
+    Non=""
+    Oon=""
+    P0=""
+    P1=""
+    PB=""
+    PN=""
+    PREFIX=""
+    PREFIX_BOLD=""
+    PREFIX_BOLD_OFFSET=""
+    PREFIX_COLOR_BASE_MASK=""
+    PREFIX_COLOR_LEN=""
+    PREFIX_COLOR_MASK=""
+    PREFIX_COLOR_OFFSET=""
+    PREFIX_OFFSET=""
+    PREMOJI=""
+    PREMOJI_IDX_BASE_MASK=""
+    PREMOJI_IDX_LEN=""
+    PREMOJI_IDX_MASK=""
+    PREMOJI_IDX_OFFSET=""
+    PREMOJI_OFFSET=""
+    PiB=""
+    Pon=""
+    QUIET=""
+    RBACK=""
+    RED=""
+    REVERSE=""
+    RGB_B=""
+    RGB_C=""
+    RGB_G=""
+    RGB_M=""
+    RGB_R=""
+    RGB_W=""
+    RGB_X=""
+    RGB_Y=""
+    ROOT_UID=""
+    RVon=""
+    Ron=""
+    SEC=""
+    SEVERITY_BASE_MASK=""
+    SEVERITY_LEN=""
+    SEVERITY_MASK=""
+    SEVERITY_OFFSET=""
+    SGRoff=""
+    SILENCE=""
+    SILENCE_OFFSET=""
+    SORTLINES=""
+    SSH_CLIENT=""
+    SSH_TTY=""
+    STDERR=""
+    STDERR_OFFSET=""
+    STDOUT=""
+    STDOUT_OFFSET=""
+    STY=""
+    Son=""
+    TB=""
+    TERM=""
+    TIMESTAMP=""
+    TIMESTAMP_OFFSET=""
+    TRUE=""
+    T_down=""
+    T_down_dbl=""
+    T_left=""
+    T_left_dbl=""
+    T_right=""
+    T_right_dbl=""
+    T_up=""
+    T_up_dbl=""
+    TiB=""
+    Ton=""
+    UL=""
+    UL_wall=""
+    UL_wall_dbl=""
+    ULoff=""
+    UNICODE_CAPABLE=""
+    UNICODE_DISABLE=""
+    UR_wall=""
+    UR_wall_dbl=""
+    VERBOSE=""
+    V_wall=""
+    V_wall_dbl=""
+    W0=""
+    W1=""
+    WAYLAND_DISPLAY=""
+    WBACK=""
+    WEEK=""
+    WHITE=""
+    Won=""
+    YBACK=""
+    YELLOW=""
+    Yon=""
+    alert=""
+    answer=""
+    ap_ret=""
+    bd_ret=""
+    be_ret=""
+    bh_ret=""
+    bin=""
+    bin_severity_01_emoji=""
+    bin_severity_23_emoji=""
+    bin_severity_4_emoji=""
+    bin_severity_5_emoji=""
+    bin_severity_6_emoji=""
+    bin_severity_7_emoji=""
+    bin_trophy=""
+    binary_num=""
+    bm_ret=""
+    bo_ret=""
+    bs_ret=""
+    config_dir=""
+    config_files=""
+    crit=""
+    db_ret=""
+    debug=""
+    dec=""
+    dev=""
+    dh_ret=""
+    do_ret=""
+    drs_ret=""
+    emerg=""
+    emit_ret=""
+    err=""
+    gml_last_str=""
+    gml_last_width=""
+    hb_ret=""
+    hd_ret=""
+    hex=""
+    ho_ret=""
+    ibase=""
+    idx_check_mark_button=""
+    idx_severity_01_emoji=""
+    idx_severity_23_emoji=""
+    idx_severity_4_emoji=""
+    idx_severity_5_emoji=""
+    idx_severity_6_emoji=""
+    idx_severity_7_emoji=""
+    info=""
+    iut_ret=""
+    iv_ret=""
+    jm_ret=""
+    junk=""
+    local_cmdline_arg_handler=""
+    logFile=""
+    log_prefix=""
+    loglevel=""
+    longone=""
+    msg=""
+    mskd_ret=""
+    name=""
+    no_msg=""
+    non_interactive_header=""
+    notice=""
+    ob_ret=""
+    obase=""
+    oct=""
+    od_ret=""
+    oh_ret=""
+    out=""
+    p_ret=""
+    pa_ret=""
+    pca_ret=""
+    pid=""
+    pmo_sm_bitmask=""
+    prefix=""
+    prefix_color=""
+    premoji_idx=""
+    premoji_str=""
+    rc_ret=""
+    rl_ret=""
+    rs_ret=""
+    scale=""
+    sep_ret=""
+    swr_ret=""
+    ud_ret=""
+    user=""
+    varlist=""
+    vc_ret=""
+    verbosity=""
+    warn=""
+    wd_ret=""
+    # ---[ header: script_header_joetoo_uiassets ]------------------------------------
+    BEL=""
+    BS=""
+    CR=""
+    DEL=""
+    EOF=""
+    ESC=""
+    FF=""
+    HT=""
+    LF=""
+    SED_LOG_FILTER=""
+    SI=""
+    SO=""
+    US=""
+    VT=""
+    bin_BOM=""
+    bin_CGJ=""
+    bin_FITZ_1_2=""
+    bin_FITZ_3=""
+    bin_FITZ_4=""
+    bin_FITZ_5=""
+    bin_FITZ_6=""
+    bin_FSI=""
+    bin_LRE=""
+    bin_LRI=""
+    bin_LRM=""
+    bin_LRO=""
+    bin_PDF=""
+    bin_PDI=""
+    bin_RLE=""
+    bin_RLI=""
+    bin_RLM=""
+    bin_RLO=""
+    bin_SHY=""
+    bin_VS15=""
+    bin_VS16=""
+    bin_WJ=""
+    bin_ZWJ=""
+    bin_ZWNJ=""
+    bin_ZWS=""
+    bin_axe=""
+    bin_bar_chart=""
+    bin_bison=""
+    bin_blue_book=""
+    bin_bomb=""
+    bin_bookmarks=""
+    bin_bricks=""
+    bin_broom=""
+    bin_camel=""
+    bin_cat=""
+    bin_catalog=""
+    bin_chain=""
+    bin_check_mark=""
+    bin_check_mark_button=""
+    bin_chestnut=""
+    bin_clamp=""
+    bin_clipboard=""
+    bin_clover=""
+    bin_compass=""
+    bin_confetti=""
+    bin_construction=""
+    bin_cross_mark=""
+    bin_cyclone=""
+    bin_dice=""
+    bin_digits=""
+    bin_dna=""
+    bin_explosion=""
+    bin_face_beam=""
+    bin_face_frown=""
+    bin_face_grimace=""
+    bin_face_grin=""
+    bin_face_thinking=""
+    bin_factory=""
+    bin_fern=""
+    bin_fire=""
+    bin_fluttering_leaf=""
+    bin_gear=""
+    bin_giftwrap=""
+    bin_hammer=""
+    bin_hammer_and_pick=""
+    bin_hammer_and_wrench=""
+    bin_heart_black=""
+    bin_heart_blue=""
+    bin_heart_brown=""
+    bin_heart_green=""
+    bin_heart_lightblue=""
+    bin_heart_orange=""
+    bin_heart_pink=""
+    bin_heart_purple=""
+    bin_heart_red=""
+    bin_heart_white=""
+    bin_heart_yellow=""
+    bin_hex_digits=""
+    bin_hook=""
+    bin_house=""
+    bin_inbox=""
+    bin_information=""
+    bin_key=""
+    bin_ladder=""
+    bin_lady_bug=""
+    bin_laptop=""
+    bin_light_bulb=""
+    bin_lock=""
+    bin_lock_pen=""
+    bin_magnet=""
+    bin_magnifying_glass_left=""
+    bin_magnifying_glass_right=""
+    bin_mask=""
+    bin_network=""
+    bin_no_entry=""
+    bin_nut_and_bolt=""
+    bin_onion=""
+    bin_open_book=""
+    bin_outbox=""
+    bin_package=""
+    bin_palette=""
+    bin_paper_clip=""
+    bin_paper_roll=""
+    bin_pickaxe=""
+    bin_piggy=""
+    bin_prohibited=""
+    bin_puzzle=""
+    bin_refresh=""
+    bin_relic=""
+    bin_repeat=""
+    bin_rocket=""
+    bin_ruler=""
+    bin_saw=""
+    bin_scissors=""
+    bin_screwdriver=""
+    bin_scroll=""
+    bin_seedling=""
+    bin_shield=""
+    bin_shovel=""
+    bin_sparkles=""
+    bin_speech_bubble=""
+    bin_spider_web=""
+    bin_splatter=""
+    bin_telephone=""
+    bin_test_tube=""
+    bin_toolbox=""
+    bin_touch=""
+    bin_trash_can=""
+    bin_tree_deciduous=""
+    bin_tree_evergreen=""
+    bin_tree_palm=""
+    bin_triangular_ruler=""
+    bin_trophy=""
+    bin_uARC_LL=""
+    bin_uARC_LR=""
+    bin_uARC_UL=""
+    bin_uARC_UR=""
+    bin_uBEAR=""
+    bin_uBOOT=""
+    bin_uCAMP=""
+    bin_uCLOUD=""
+    bin_uCROSS_light=""
+    bin_uFOG=""
+    bin_uH_double=""
+    bin_uH_heavy=""
+    bin_uH_light=""
+    bin_uLL_double=""
+    bin_uLL_heavy=""
+    bin_uLL_light=""
+    bin_uLR_double=""
+    bin_uLR_heavy=""
+    bin_uLR_light=""
+    bin_uMOUNTAIN=""
+    bin_uRAIN=""
+    bin_uRAIN_WET=""
+    bin_uSNOW=""
+    bin_uSNOW_ICE=""
+    bin_uSUN=""
+    bin_uSUN_ALT=""
+    bin_uTHUNDER=""
+    bin_uT_down_hH_vL=""
+    bin_uT_down_light=""
+    bin_uT_left_light=""
+    bin_uT_left_vH_hL=""
+    bin_uT_right_light=""
+    bin_uT_right_vH_hL=""
+    bin_uT_up_hH_vL=""
+    bin_uT_up_light=""
+    bin_uUL_double=""
+    bin_uUL_heavy=""
+    bin_uUL_light=""
+    bin_uUR_double=""
+    bin_uUR_heavy=""
+    bin_uUR_light=""
+    bin_uV_double=""
+    bin_uV_heavy=""
+    bin_uV_light=""
+    bin_uWIND=""
+    bin_uWIND_EXP=""
+    bin_warning=""
+    bin_wrench=""
+    idx_BOM=""
+    idx_CGJ=""
+    idx_FITZ_1_2=""
+    idx_FITZ_3=""
+    idx_FITZ_4=""
+    idx_FITZ_5=""
+    idx_FITZ_6=""
+    idx_FSI=""
+    idx_LRE=""
+    idx_LRI=""
+    idx_LRM=""
+    idx_LRO=""
+    idx_PDF=""
+    idx_PDI=""
+    idx_RLE=""
+    idx_RLI=""
+    idx_RLM=""
+    idx_RLO=""
+    idx_SHY=""
+    idx_VS15=""
+    idx_VS16=""
+    idx_WJ=""
+    idx_ZWJ=""
+    idx_ZWNJ=""
+    idx_ZWS=""
+    idx_axe=""
+    idx_bar_chart=""
+    idx_bison=""
+    idx_blue_book=""
+    idx_bomb=""
+    idx_bookmarks=""
+    idx_bricks=""
+    idx_broom=""
+    idx_camel=""
+    idx_cat=""
+    idx_catalog=""
+    idx_chain=""
+    idx_check_mark=""
+    idx_check_mark_button=""
+    idx_chestnut=""
+    idx_clamp=""
+    idx_clipboard=""
+    idx_clover=""
+    idx_compass=""
+    idx_confetti=""
+    idx_construction=""
+    idx_cross_mark=""
+    idx_cyclone=""
+    idx_dice=""
+    idx_digits=""
+    idx_dna=""
+    idx_explosion=""
+    idx_face_beam=""
+    idx_face_frown=""
+    idx_face_grimace=""
+    idx_face_grin=""
+    idx_face_thinking=""
+    idx_factory=""
+    idx_fern=""
+    idx_fire=""
+    idx_fluttering_leaf=""
+    idx_gear=""
+    idx_giftwrap=""
+    idx_hammer=""
+    idx_hammer_and_pick=""
+    idx_hammer_and_wrench=""
+    idx_heart_black=""
+    idx_heart_blue=""
+    idx_heart_brown=""
+    idx_heart_green=""
+    idx_heart_lightblue=""
+    idx_heart_orange=""
+    idx_heart_pink=""
+    idx_heart_purple=""
+    idx_heart_red=""
+    idx_heart_white=""
+    idx_heart_yellow=""
+    idx_hex_digits=""
+    idx_hook=""
+    idx_house=""
+    idx_inbox=""
+    idx_information=""
+    idx_key=""
+    idx_ladder=""
+    idx_lady_bug=""
+    idx_laptop=""
+    idx_light_bulb=""
+    idx_lock=""
+    idx_lock_pen=""
+    idx_magnet=""
+    idx_magnifying_glass_left=""
+    idx_magnifying_glass_right=""
+    idx_mask=""
+    idx_network=""
+    idx_no_entry=""
+    idx_nut_and_bolt=""
+    idx_onion=""
+    idx_open_book=""
+    idx_outbox=""
+    idx_package=""
+    idx_palette=""
+    idx_paper_clip=""
+    idx_paper_roll=""
+    idx_pickaxe=""
+    idx_piggy=""
+    idx_prohibited=""
+    idx_puzzle=""
+    idx_refresh=""
+    idx_relic=""
+    idx_repeat=""
+    idx_rocket=""
+    idx_ruler=""
+    idx_saw=""
+    idx_scissors=""
+    idx_screwdriver=""
+    idx_scroll=""
+    idx_seedling=""
+    idx_shield=""
+    idx_shovel=""
+    idx_sparkles=""
+    idx_speech_bubble=""
+    idx_spider_web=""
+    idx_splatter=""
+    idx_telephone=""
+    idx_test_tube=""
+    idx_toolbox=""
+    idx_touch=""
+    idx_trash_can=""
+    idx_tree_deciduous=""
+    idx_tree_evergreen=""
+    idx_tree_palm=""
+    idx_triangular_ruler=""
+    idx_trophy=""
+    idx_uARC_LL=""
+    idx_uARC_LR=""
+    idx_uARC_UL=""
+    idx_uARC_UR=""
+    idx_uBEAR=""
+    idx_uBOOT=""
+    idx_uCAMP=""
+    idx_uCLOUD=""
+    idx_uCROSS_light=""
+    idx_uFOG=""
+    idx_uH_double=""
+    idx_uH_heavy=""
+    idx_uH_light=""
+    idx_uLL_double=""
+    idx_uLL_heavy=""
+    idx_uLL_light=""
+    idx_uLR_double=""
+    idx_uLR_heavy=""
+    idx_uLR_light=""
+    idx_uMOUNTAIN=""
+    idx_uRAIN=""
+    idx_uRAIN_WET=""
+    idx_uSNOW=""
+    idx_uSNOW_ICE=""
+    idx_uSUN=""
+    idx_uSUN_ALT=""
+    idx_uTHUNDER=""
+    idx_uT_down_hH_vL=""
+    idx_uT_down_light=""
+    idx_uT_left_light=""
+    idx_uT_left_vH_hL=""
+    idx_uT_right_light=""
+    idx_uT_right_vH_hL=""
+    idx_uT_up_hH_vL=""
+    idx_uT_up_light=""
+    idx_uUL_double=""
+    idx_uUL_heavy=""
+    idx_uUL_light=""
+    idx_uUR_double=""
+    idx_uUR_heavy=""
+    idx_uUR_light=""
+    idx_uV_double=""
+    idx_uV_heavy=""
+    idx_uV_light=""
+    idx_uWIND=""
+    idx_uWIND_EXP=""
+    idx_warning=""
+    idx_wrench=""
+    # ---[ header: script_header_joetoo_unicode ]-------------------------------------
+    BOM=""
+    CGJ=""
+    FITZ_1_2=""
+    FITZ_3=""
+    FITZ_4=""
+    FITZ_5=""
+    FITZ_6=""
+    FSI=""
+    LRE=""
+    LRI=""
+    LRM=""
+    LRO=""
+    PDF=""
+    PDI=""
+    RLE=""
+    RLI=""
+    RLM=""
+    RLO=""
+    SHY=""
+    VS15=""
+    VS16=""
+    WJ=""
+    ZWJ=""
+    ZWNJ=""
+    ZWS=""
+    axe=""
+    bar_chart=""
+    bison=""
+    blue_book=""
+    bomb=""
+    bookmarks=""
+    bricks=""
+    broom=""
+    bucket=""
+    camel=""
+    cat=""
+    catalog=""
+    chain=""
+    check_mark=""
+    check_mark_button=""
+    chestnut=""
+    clamp=""
+    clipboard=""
+    clover=""
+    collision=""
+    compass=""
+    confetti=""
+    construction=""
+    cross_mark=""
+    cyclone=""
+    dice=""
+    digits=""
+    dna=""
+    explosion=""
+    face_beam=""
+    face_frown=""
+    face_frown1=""
+    face_grimace=""
+    face_grin=""
+    face_thinking=""
+    factory=""
+    fern=""
+    fire=""
+    fluttering_leaf=""
+    gear=""
+    giftwrap=""
+    hammer=""
+    hammer_and_pick=""
+    hammer_and_wrench=""
+    hand=""
+    heart_black=""
+    heart_blue=""
+    heart_brown=""
+    heart_green=""
+    heart_lightblue=""
+    heart_orange=""
+    heart_pink=""
+    heart_purple=""
+    heart_red=""
+    heart_white=""
+    heart_yellow=""
+    hex_digits=""
+    hook=""
+    house=""
+    inbox=""
+    information=""
+    key=""
+    ladder=""
+    lady_bug=""
+    laptop=""
+    light_bulb=""
+    lock=""
+    lock_pen=""
+    magnet=""
+    magnifying_glass_left=""
+    magnifying_glass_right=""
+    mask=""
+    mouse=""
+    network=""
+    no_entry=""
+    nut_and_bolt=""
+    onion=""
+    open_book=""
+    outbox=""
+    package=""
+    palette=""
+    paper_clip=""
+    paper_roll=""
+    pickaxe=""
+    piggy=""
+    prohibited=""
+    puzzle=""
+    refresh=""
+    relic=""
+    repeat=""
+    rocket=""
+    ruler=""
+    saw=""
+    scissors=""
+    screwdriver=""
+    scroll=""
+    seedling=""
+    shield=""
+    shovel=""
+    soccerball=""
+    sparkles=""
+    speech_bubble=""
+    spider_web=""
+    splatter=""
+    telephone=""
+    test_tube=""
+    toolbox=""
+    touch=""
+    trash_can=""
+    tree_deciduous=""
+    tree_evergreen=""
+    tree_palm=""
+    triangular_ruler=""
+    trophy=""
+    uARC_LL=""
+    uARC_LR=""
+    uARC_UL=""
+    uARC_UR=""
+    uBEAR=""
+    uBOOT=""
+    uCAMP=""
+    uCLOUD=""
+    uCROSS_light=""
+    uFOG=""
+    uH_double=""
+    uH_heavy=""
+    uH_light=""
+    uLL_double=""
+    uLL_heavy=""
+    uLL_light=""
+    uLR_double=""
+    uLR_heavy=""
+    uLR_light=""
+    uMOUNTAIN=""
+    uRAIN=""
+    uRAIN_WET=""
+    uSNOW=""
+    uSNOW_ICE=""
+    uSUN=""
+    uSUN_ALT=""
+    uTHUNDER=""
+    uT_down_hH_vL=""
+    uT_down_light=""
+    uT_left_light=""
+    uT_left_vH_hL=""
+    uT_right_light=""
+    uT_right_vH_hL=""
+    uT_up_hH_vL=""
+    uT_up_light=""
+    uUL_double=""
+    uUL_heavy=""
+    uUL_light=""
+    uUR_double=""
+    uUR_heavy=""
+    uUR_light=""
+    uV_double=""
+    uV_heavy=""
+    uV_light=""
+    uWIND=""
+    uWIND_EXP=""
+    warning=""
+    wrench=""
+    # ---[ header: script_header_joetoo_registries ]----------------------------------
+    ACTIVE_EMOJI_REGISTRY=""
+    ACTIVE_UI_BOX_REGISTRY=""
+    ACTIVE_ZERO_WIDTH_REGISTRY=""
+    INACTIVE_UNICODE_UNREGISTRY=""
+    # ---[ header: script_header_joetoo_ssh ]-----------------------------------------
+    AGENT_ENV=""
+    AGENT_ENV_FILE=""
+    ssh_user=""
+    # ---[ header: script_header_joetoo_compat ]--------------------------------------
+    LBACK=""
+    LBLUE=""
+    LBon=""
+    LOGGING=""
+    Lon=""
+    lwd_ret=""
+    # ---[ header: script_header_joetoo_extended ]------------------------------------
+    IFS=""
+    INUSE=""
+    TERMWIDTH=""
+    candidate_name=""
+    default_subnets=""
+    diff=""
+    distcc_port=""
+    from_delta=""
+    from_offset=""
+    map_factor=""
+    map_val=""
+    middle=""
+    next=""
+    num_cmds=""
+    opts=""
+    ra_ret=""
+    result=""
+    scale=""
+    search_list=""
+    target=""
+    to_delta=""
+    to_offset=""
+    token=""
+
+}

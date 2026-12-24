@@ -4,9 +4,11 @@
 #
 # joetoo_cli_example - template app for joetoo CLI
 
-script_header_installed_dir="/usr/sbin"
+#script_header_installed_dir="/usr/sbin"
 #script_header_installed_dir=/home/joe/myUtilities/dev-util/script_header_joetoo
-header="${script_header_installed_dir%/}/script_header_joetoo"
+#header="${script_header_installed_dir%/}/script_header_joetoo"
+JOETOO_HEADER_DIR=${JOETOO_HEADER_DIR:-/usr/sbin}
+header="${JOETOO_HEADER_DIR%/}/script_header_joetoo"
 echo "header: $header"
 
 # source script_header
@@ -17,6 +19,7 @@ if [ -f "$header" ]; then
   if [ "$JOETOO_ENVIRONMENT_ALREADY_SOURCED" ]; then
     source_finding="was already sourced"
   else
+    # shellcheck source=./script_header_joetoo.shellcheck_filtered_stub
     . "$header"
     source_finding="sourced"
   fi
