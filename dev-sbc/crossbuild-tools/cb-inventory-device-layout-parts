@@ -1,6 +1,9 @@
 #!/bin/bash
+# Copyright 2025-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 source /usr/sbin/script_header_joetoo
+source /usr/sbin/cb-compat-functions
 source /usr/sbin/script_header_joetoo_unicode
 
 package_dir="/home/joe/myUtilities/dev-sbc/crossbuild-tools"

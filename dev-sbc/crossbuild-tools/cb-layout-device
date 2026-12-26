@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2025-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # cb-layout-device   (c) joe.brendler  2025-2072
 # prepare a block device to be used as system storage (root/boot_fs) for a crossbuild target filesystem
@@ -16,6 +18,7 @@
 # shellcheck disable=SC1090
 
 source /usr/sbin/script_header_joetoo
+source /usr/sbin/cb-compat-functions
 source /usr/sbin/script_header_joetoo_unicode
 export LC_NUMERIC="en_US.UTF-8"
 declare -A lv_size  # user later, for size of LVs (root, usr, var, opt, home, tmp, srv, extra, swap)
@@ -34,7 +37,7 @@ source /usr/sbin/script_header_joetoo_extended ; right_status $?
 
 VERBOSE=$TRUE
 # set default verbosity only if it is not already set
-[ -z $verbosity ] && verbosity=3
+[ -z $verbosity ] && verbosity=5
 
 #-----[ variables ]-------------------------------------------------------------------------
 
@@ -141,6 +144,7 @@ initialize_variables() {
     d_message_n "sourcing config file cb-layout-device.conf ..." 2
     if [ -e "${config_dir%/}/${configfile#/}" ] ; then
         source "${config_dir%/}/${configfile#/}" ; result=$?
+        cb-update-verbosity   # existing config files may set verbosity=3
         if [ $result -eq 0 ] ; then
             d_right_status $TRUE 2
         else

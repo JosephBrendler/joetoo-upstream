@@ -1,9 +1,12 @@
 #!/bin/bash
+# Copyright 2025-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # the purpose of this .start script is to facilitate the use of
 # stockpiled crossbuilt images for use as binary package hosts
 
 source /usr/sbin/script_header_joetoo
+source /usr/sbin/cb-compat-functions
 source /usr/sbin/script_header_joetoo_extended
 source /usr/sbin/script_header_joetoo_unicode
 
@@ -47,7 +50,7 @@ VERBOSE=$TRUE
 #verbosity=5
 #VERBOSE=$FALSE
 # set default verbosity only if it is not already set
-[ -z $verbosity ] && verbosity=3
+[ -z $verbosity ] && verbosity=5
 #[ -z $verbosity ] && verbosity=5
 
 bh=""     # identify binhost name for board

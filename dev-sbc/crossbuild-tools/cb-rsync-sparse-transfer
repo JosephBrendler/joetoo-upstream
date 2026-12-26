@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2025-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # draft command to transfer a system image file (presumably created as a sparse file)
 # using rsync so that the destination file will also be such a sparse file
@@ -14,6 +16,7 @@
 #    --stats will print statistics after job completion
 #
 source /usr/sbin/script_header_joetoo
+source /usr/sbin/cb-compat-functions
 source /usr/sbin/script_header_joetoo_unicode
 
 PN=$(basename "$0")
