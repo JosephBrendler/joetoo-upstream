@@ -23,7 +23,8 @@ message "  ${LBon}These are currently available --${Boff}"
 # (rather than the pattern itself), and dotglob includes dotfiles (hidden files)
 # The files array will be empty if the directory is empty
 shopt -s nullglob dotglob
-images=("${stockpile%/}"/*.img)
+#images=("${stockpile%/}"/*.img)
+images=("${stockpile%/}"/*.env "${stockpile%/}"/*.img)
 [ ${#images[@]} -eq 0 ] && die "There are no stockpiled crossbuild .env or .img files available"
 for image in ${images[@]}; do echo "         $(basename ${image})" ; done
 shopt -u nullglob dotglob # Unset the options after use

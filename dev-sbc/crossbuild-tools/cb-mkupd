@@ -236,7 +236,8 @@ validate_prerequisites() {
     message "verifying <UPDATEIMAGE> ..."
     if [ -f "${STOCKPILE%/}/${UPDATEIMAGE}" ] ; then
         message_n "deriving BOARD"
-        BOARD="$(echo ${UPDATEIMAGE}| cut -d'_' -f1)"
+#        BOARD="$(echo ${UPDATEIMAGE}| cut -d'_' -f1)"
+        BOARD="$(echo ${UPDATEIMAGE} | sed 's/_.*$//; s/\.\(env\|img\)$//')"  # drop _hostname, then .env or .img
         result=$?
         if [ "$result" -eq 0 ] ; then
             echo -e -n " (${BGon}$BOARD${Boff})"
