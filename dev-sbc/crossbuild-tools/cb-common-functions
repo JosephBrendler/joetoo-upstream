@@ -840,6 +840,16 @@ buildtarget-qemu() {
             die "failed to build qemu for ${TARGET}"
     right_status $TRUE
 
+    # images from before 20251218 still have the whole qemu package installed; remove it here, on the host,
+    # or depclean and revdep-rebuild will trip over it in the chroot (which needs only the binary copied below)
+    # (set ROOT explicitly, so this can never remove the host's own qemu)
+    if [ -n "$(find "/usr/${TARGET}/var/db/pkg/app-emulation" -maxdepth 1 -name 'qemu-[0-9]*' 2>/dev/null)" ] ; then
+        message "removing old qemu package from ${TARGET} ..."
+        ROOT="/usr/${TARGET}" ${TARGET}-emerge --unmerge app-emulation/qemu || \
+            die "failed to remove old qemu package from ${TARGET}"
+        right_status $TRUE
+    fi
+
     message_n "installing qemu binary in ${TARGET} ..."
     # 20251218 - swithced from procedure of Gentoo's "crossbuild environment" to "Embedded" wiki
     cp "/usr/bin/qemu-${QEMU_ARCH}" "/usr/${TARGET}/usr/bin/" || die "failed to install qemu binary in ${TARGET}"

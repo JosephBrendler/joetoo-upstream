@@ -87,7 +87,7 @@ check-reload-config() {
 build-chroot_emerge-command() {
     # set these explicitly, just in case the make.conf wan't put back to a chroot configuration
     # and to ensure HOSTCC is set correctly since make.conf doesn't set that
-    export chroot_emerge="ROOT=/ CBUILD=${TARGET} \
+    export chroot_emerge="env ROOT=/ CBUILD=${TARGET} \
         PORTAGE_TMPDIR=/tmp/ DISTDIR=/var/cache/distfiles \
         PKGDIR=/var/cache/binpkgs PORT_LOGDIR=/var/log/portage \
         HOSTCC=${TARGET}-gcc emerge" || return 1
