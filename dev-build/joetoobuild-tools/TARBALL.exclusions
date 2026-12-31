@@ -1,0 +1,16 @@
+# list of package-relative pathnames for development content that should NOT be distributed as sources
+# saved output of scan and test tools, which describes real machines
+./jb-fastfetch.output
+./resolve_board_x86_remotes.output
+./scan_remotes.output
+./scan_remotes.output.pre_consolidation
+# old copies of crossbuild-tools files; no jb- script or finalize-chroot-sys uses them
+./cb-common-functions
+./finalize-chroot-common-functions
+./finalize-chroot-env
+./finalize-chroot-img
+./finalize-chroot-upd
+# joetoo standard policy - always exclude these development subdirectories if they exist
+./archive
+./tools
+./tests

@@ -1,3 +1,6 @@
+# Copyright 2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
 # if after exiting chroot, umount-chroot fails (more specifically,
 # if after chroot; cd; umount -R /mng/gentoo fails with "busy" message
 fuser -vm /mnt/gentoo/

@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 target="${1:-}"
 
 source /usr/sbin/script_header_joetoo

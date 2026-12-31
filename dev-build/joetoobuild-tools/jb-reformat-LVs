@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 # reformat_joetoo_LVs
 #
 [ $# -eq 0 ] && { echo "please provide a quoted list of LVs to reformat or one of --all, --all-but-root"; exit 1 ; }

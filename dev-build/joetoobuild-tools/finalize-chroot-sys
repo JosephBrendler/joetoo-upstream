@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2025-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # finalize-chroot-sys    joe brendler 12 June 2025
 #
@@ -903,12 +905,12 @@ write-fstab() {
         if [ ! -z "$boot_partuuid" ] ; then
             temp_str="PARTUUID=${boot_partuuid}"
         elif [ ! -z "$boot_uuid" ] ; then
-            temp_str="PARTUUID=${boot_uuid}"
+            temp_str="UUID=${boot_uuid}"   # e.g. an LV has no PARTUUID
         else
             die "no valid boot device id found for fstab construction"
         fi
         j_msg "-${notice}" -p -n "writing (appending) fstab line for /boot ..."
-        printf '%s\t%s\t\t%s\t\t%s\t\t%s' "${temp_str}" "${boot_mountpoint}" "${boot_fstype}" "${boot_opts}" "${boot_dp}" >> /etc/fstab
+        printf '%s\t%s\t\t%s\t\t%s\t\t%s\n' "${temp_str}" "${boot_mountpoint}" "${boot_fstype}" "${boot_opts}" "${boot_dp}" >> /etc/fstab
         handle_result $? "" "" "$notice" || { FLAGGED=$TRUE ; j_msg "-${err}" "failed to write boot line of fstab" ; }
     fi
 
@@ -919,18 +921,18 @@ write-fstab() {
         if [ ! -z "$root_partuuid" ] ; then
             temp_str="PARTUUID=${root_partuuid}"
         elif [ ! -z "$root_uuid" ] ; then
-            temp_str="PARTUUID=${root_uuid}"
+            temp_str="UUID=${root_uuid}"   # e.g. an LV has no PARTUUID
         else
             die "no valid root device id found for fstab construction"
         fi
         j_msg "-${notice}" -p -n "writing (appending) fstab line for / ..."
-        printf '%s\t%s\t\t%s\t\t%s\t\t%s' "${temp_str}" "${root_mountpoint}" "${root_fstype}" "${root_opts}" "${root_dp}" >> /etc/fstab
+        printf '%s\t%s\t\t%s\t\t%s\t\t%s\n' "${temp_str}" "${root_mountpoint}" "${root_fstype}" "${root_opts}" "${root_dp}" >> /etc/fstab
         handle_result $? "" "" "$notice" || { FLAGGED=$TRUE ; j_msg "-${err}" "failed to write root line of fstab" ; }
     fi
 
     # write (append) a placeholder fstab line for swap
     j_msg "-${notice}" -p -n "writing (appending) fstab placeholder line for /var/cache/swap/swap1 ..."
-    printf '%s\t%s\t\t%s\t\t%s\t\t%s' "/var/cache/swap/swap1" "none" "swap" "sw" "0 0" >> /etc/fstab
+    printf '%s\t%s\t\t%s\t\t%s\t\t%s\n' "/var/cache/swap/swap1" "none" "swap" "sw" "0 0" >> /etc/fstab
     handle_result $? "" "" "$notice" || { FLAGGED=$TRUE ; j_msg "-${err}" "failed to write swap line of fstab" ; }
     # shellcheck disable=SC2086
     [ $FLAGGED ] && return 1
@@ -1172,7 +1174,7 @@ setup-clock() {
                FLAGGED=$TRUE;
            fi ;;
         # ensure the shutdowntime file exists for use by swclock
-        s) if ! mkdir -p /var/lib/misc && touch /var/lib/misc/openrc-shutdowntime ; then
+        s) if ! { mkdir -p /var/lib/misc && touch /var/lib/misc/openrc-shutdowntime ; } ; then
                j_msg "-${err}" -m "failed to create /var/lib/misc/openrc-shutdowntime or its directory";
                FLAGGED=$TRUE;
            fi ;;
@@ -1413,12 +1415,6 @@ get-run-resolve-march-native-and-cpuid2cpuflags() {
         return 1
     fi
     return 0
-}
-
-run-dispatch-conf() {
-    # run dispatch-conf to activate newly installed configs
-    ROOT="/usr/${TARGET}/" dispatch-conf
-    return $?
 }
 
 edit-make-conf() {

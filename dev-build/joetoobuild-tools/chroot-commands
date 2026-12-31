@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
 # note: it is essential to clear the environment when chrooting,
 # else the chroot inherits livecd's and fails to set it up properly,
 # so that (for example) /usr/sbin will be in the PATH and

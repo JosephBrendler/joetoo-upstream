@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 root_vg=vg_barracuda
 mountpoint=/mnt/gentoo
 #efi_uuid=BA32-B92E

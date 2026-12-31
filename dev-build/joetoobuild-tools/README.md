@@ -1,3 +1,6 @@
+<!-- Copyright 2025-2026 Joseph Brendler -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <b>Instructions for use in building a joetoo (gentoo) system:</b><br><br>
 
 <b>(1)(a)</b> Boot the device from a Gentoo liveUSB or liveCD image<br>
@@ -14,10 +17,10 @@
 <code>cd /mnt/gentoo</code><br><br>
 
 <b>(3)(a)</b> Download the tarball for the joetoobuild-tools project --<br>
-    <code>wget https://raw.githubusercontent.com/JosephBrendler/myUtilities/master/dev-build/joetoobuild-tools-0.0.9.tbz2</code><br>
+    <code>wget https://raw.githubusercontent.com/JosephBrendler/joetoo-upstream/master/dev-build/joetoobuild-tools-0.0.27.tbz2</code><br>
     (Note: browse first, identify, and download the latest version of the package tarball)<br>
 <b>(3)(b)</b> Extract content to the root of your new system (probably /mnt/gentoo/<br>
-    <code>tar -xvjpf joetoobuild-tools-0.0.9.tbz2 -C /mnt/gentoo/</code><br>
+    <code>tar -xvjpf joetoobuild-tools-0.0.27.tbz2 -C /mnt/gentoo/</code><br>
 <b>(3)(c)</b> tune and use the mount-the-rest.template tool from joetoobuild-tools<br>
 (this facilitates mounting all parts of your target filesystem, which can be tedious without automation like this if you have a mix of partitions and LVs in an lvm on LUKS system, for example)<br>
 To tune mount-the-rest.template for your system, edit and change the value assigned to variables root_vg, boot_partuuid, and efi_uuid as applicable, and rename the now-unique file something like mount-the-rest.hostname (with the hostname you intend to give the new system)<br>
@@ -31,7 +34,7 @@ You can use the joetoobuild-tools "content_for_" file structures (identical to s
 <b>mkenv_files</b> - generic content that should be found on any joetoo system using this hardware platform<br>
 <b>mkimg_files</b> - content unique to this particular system and potentially sensitive as described above - stuff you would not want to upload to a public repository<br>
 (Examples are provided by the package)
-Use the <b>dev-sbc/collect-system-files</b> package at https://github.com/JosephBrendler/myUtilities/tree/master/dev-sbc/collect-system-files to automate the collection of such information from existing systems (enabling fast rebuild)<br>
+Use the <b>dev-sbc/collect-system-files</b> package at https://github.com/JosephBrendler/joetoo-upstream/tree/master/dev-sbc/collect-system-files to automate the collection of such information from existing systems (enabling fast rebuild)<br>
 <code>eselect collect-system-files list/set</code><br>
 <code>nano /etc/collect-system-files/collect-system-files.conf</code><br>
 <code>collect-system-files -N</code><br>
@@ -88,6 +91,6 @@ Then remount the root LV as in step 2 above, and use <code>jb-prune-root</code> 
 
 <b>Note:</b> if you need to download content from other repositories, this technique works --
 <b>(*)</b> download script_header_joetoo --<br>
-    <code>wget https://raw.githubusercontent.com/JosephBrendler/myUtilities/master/dev-util/script_header_joetoo/script_header_joetoo</code><br>
+    <code>wget https://raw.githubusercontent.com/JosephBrendler/joetoo-upstream/master/dev-util/script_header_joetoo/script_header_joetoo</code><br>
 
 

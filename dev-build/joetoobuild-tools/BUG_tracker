@@ -1,0 +1,3 @@
+jb-mksis-001 - install_files_from_source() function initializes result=0, invokes rsync,
+and subsequently supplies the unchanged value to handle_result, so a Failed rsync can be
+reported as successful

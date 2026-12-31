@@ -1,3 +1,6 @@
+# Copyright 2025-2026 Joseph Brendler
+# Derived from configuration distributed by Gentoo
+
 # Linux users can define a list of modules for a specific kernel version,
 # a released kernel version, a main kernel version or all kernel versions.
 # The most specific versioned variable will take precedence.

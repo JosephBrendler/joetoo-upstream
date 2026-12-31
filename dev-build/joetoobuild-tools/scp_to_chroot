@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 #payload="${1:-finalize-chroot-sys}"
 payload="${1:-"jb-mksys"}"
 #destination="${2:-192.168.62.164}"

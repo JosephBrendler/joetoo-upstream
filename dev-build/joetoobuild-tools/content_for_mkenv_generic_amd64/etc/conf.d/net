@@ -1,3 +1,6 @@
+# Copyright 2016-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
 # domain and search should also get populated in resolv.conf by dhcpcd, but this is benign
 dns_domain="brendler"
 dns_search="brendler"

@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # globally set up filters to normalize an input string string with a filter pipeline
 # Note: grep '^W0=' /usr/sbin/script_header_joetoo -->

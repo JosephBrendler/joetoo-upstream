@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # jb-chroot-sys   (c) joe.brendler  2026-2072
 #

@@ -1,4 +1,6 @@
 #!/bin/sh
+# Copyright 2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 
 # scan a list of remote hosts with a set of tools
 # Note: to both see and save output, run like this -->

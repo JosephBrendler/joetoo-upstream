@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright 2025-2026 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
 # joetoo-system-install   (c) joe brendler 2025-2055
 # based on the author's work in the dev-sbc/crossbuild-tools::joetoo package
 # but tuned for use installing a new or rebuilt system on hardware running a liveCD/liveUSB
@@ -13,20 +15,25 @@ JOETOO_FORCE_RELOAD=$FALSE
 newroot_mountpoint="/mnt/gentoo"
 JOETOO_HEADER_DIR="${newroot_mountpoint%/}/joetoobuild-tools"
 
-# This script needs you to provide this header and its _compat and _unicode helpers
-#   in the /usr/sbin/ directory of your build system (likely a livecd, wherein your newroot_mountpoint=/mnt/gentoo)
-# This script itself will install these in the target system -- in ${newroot_mountpoint%/}/usr/sbin/
-#   as part of install_files (mkenv) phase, so the finalize-chroot-sys script can find them after chroot
-# IMPORTANT: to get this working, copy all three to the livecd's /usr/sbin/ --
-#   script_header_joetoo
-#   script_header_joetoo_compat
-#   script_header_joetoo_unicode
-# IMPORTANT: also copy script_header_joetoo_extended to /usr/sbin to enable its run_array() functionality
-# to /usr/sbin (where the script expects the header, and where the header expects its helpers to be)
+# This script downloads the script_header_joetoo files it needs (see script_headers below)
+#   into JOETOO_HEADER_DIR, where they persist between runs, and sources them from there
+# It also copies the same files to ${newroot_mountpoint%/}/usr/sbin/ in the new system,
+#   so the finalize-chroot-sys script can find them after chroot
 
 # maybe-activate-swap() - moved to jb-common-functions
 
 #-----[ pre-requisite function ]------------------------------------------------------------------------------------
+
+# every header file needed to source script_header_joetoo, plus _extended for run_array;
+#   script_header_joetoo itself sources all of the others except _extended
+script_headers=(
+    "script_header_joetoo"
+    "script_header_joetoo_uiassets"
+    "script_header_joetoo_unicode"
+    "script_header_joetoo_registries"
+    "script_header_joetoo_compat"
+    "script_header_joetoo_extended"
+)
 
 install_script_headers() {
     # script headers are needed in the livecd and target filesystems PATH
@@ -35,23 +42,17 @@ install_script_headers() {
     # (should be present on livecd and on target system after stage3 is extracted)
     echo "checking if target dir [$target] exists"
     [ -d "$target" ] || return 1
-    # cover all four headers in comments above
-    local -a headers=(
-        "script_header_joetoo"
-        "script_header_joetoo_compat"
-        "script_header_joetoo_unicode"
-        "script_header_joetoo_extended"
-    )
-    local header_url="https://raw.githubusercontent.com/JosephBrendler/myUtilities/master/dev-util/script_header_joetoo"
+    local header_url="https://raw.githubusercontent.com/JosephBrendler/joetoo-upstream/master/dev-util/script_header_joetoo"
     local dest perms
     # iterate in nested for loops each suffix for each tartet
-    for header in "${headers[@]}"; do
+    for header in "${script_headers[@]}"; do
         dest="${target}/${header}"
         # skip this header (continue) if it is already downloaded and sourceable in this target and has proper syntax
         echo -n "Is $header already installed w proper syntax?"
         if [[ "$header" == "script_header_joetoo" ]] ; then
             # check script_header_joetoo for POSIX syntax compliance
-            if [ -r "${dest}" ] && sh -n "${dest}" ; then
+            # (-s rejects the empty file a failed download leaves; it would pass a syntax check)
+            if [ -s "${dest}" ] && sh -n "${dest}" ; then
                 echo " (yes; ok to continue)"
                 continue
             else
@@ -59,7 +60,7 @@ install_script_headers() {
             fi
         else
             # check other headers for bash syntax
-            if [ -r "${dest}" ] && bash -n "${dest}" ; then
+            if [ -s "${dest}" ] && bash -n "${dest}" ; then
                 echo " (yes; ok to continue)"
                 continue
             else
@@ -332,10 +333,12 @@ prepare-to-finalize-chroot() {
     local finalize_chroot_joetoo_file="${JOETOO_HEADER_DIR%/}/finalize-chroot-sys"
     local finalize_chroot_joetoo_common_functions_file="${JOETOO_HEADER_DIR%/}/jb-common-functions"
     local finalize_chroot_joetoo_destination="${newroot_mountpoint%/}/usr/sbin/"
-    # install /usr/sbin/finalize-chroot (should have been installed install_files (mkenv) above
-    j_msg "-${notice}" -p "validating availability of /usr/sbin/finalize-chroot-sys ..."
-    if [[ ! -x "${finalize_chroot_joetoo_destination%/}/finalize-chroot-sys" ]] ; then
-        j_msg "-${err}" "executable ${finalize_chroot_joetoo_destination%/}/finalize-chroot-sys not found - copying"
+    # install /usr/sbin/finalize-chroot-sys unless this same version is already there
+    #   (cmp also fails if either file is missing)
+    j_msg "-${notice}" -p "validating /usr/sbin/finalize-chroot-sys ..."
+    if [[ ! -x "${finalize_chroot_joetoo_destination%/}/finalize-chroot-sys" ]] || \
+        ! cmp -s "$finalize_chroot_joetoo_file" "${finalize_chroot_joetoo_destination%/}/finalize-chroot-sys" ; then
+        j_msg "-${notice}" -p "${finalize_chroot_joetoo_destination%/}/finalize-chroot-sys is missing or a different version - copying"
         j_msg "-${notice}" -p -n "looking for \$finalize_chroot_joetoo_file [$finalize_chroot_joetoo_file]"
         [[ -f "$finalize_chroot_joetoo_file" ]]
         handle_result $? "found it" "not found" "$notice" || return 1
@@ -351,10 +354,10 @@ prepare-to-finalize-chroot() {
     fi
     d_do 'ls -al "${finalize_chroot_joetoo_destination%/}/${finalize_chroot_joetoo_file##*/}"' "$info"
 
-    # install /usr/sbin/jb-common-functions (should have been installed install_files (mkenv) above
-    j_msg "-${notice}" -p "validating availability of /usr/sbin/jb-common-functions ..."
-    if [[ ! -f "${finalize_chroot_joetoo_destination%/}/jb-common-functions" ]] ; then
-        j_msg "-${err}" "library ${finalize_chroot_joetoo_destination%/}/jb-common-functions not found - copying"
+    # install /usr/sbin/jb-common-functions unless this same version is already there
+    j_msg "-${notice}" -p "validating /usr/sbin/jb-common-functions ..."
+    if ! cmp -s "$finalize_chroot_joetoo_common_functions_file" "${finalize_chroot_joetoo_destination%/}/jb-common-functions" ; then
+        j_msg "-${notice}" -p "${finalize_chroot_joetoo_destination%/}/jb-common-functions is missing or a different version - copying"
         j_msg "-${notice}" -p -n "looking for \$finalize_chroot_joetoo_common_functions_file [$finalize_chroot_joetoo_common_functions_file]"
         [[ -f "$finalize_chroot_joetoo_common_functions_file" ]]
         handle_result $? "found it" "not found" "$notice" || return 1
@@ -556,7 +559,7 @@ install_bash_aliases_joetoo() {
     local -a files=(
         "bashrc_aliases_include_joe_brendler"
     )
-    local file_url="https://raw.githubusercontent.com/JosephBrendler/myUtilities/master/dev-util/joetoolkit/joetoolkit"
+    local file_url="https://raw.githubusercontent.com/JosephBrendler/joetoo-upstream/master/dev-util/joetoolkit/joetoolkit"
     local dest
     # iterate in nested for loops each suffix for each tartet
     for target in "${targets[@]}"; do
@@ -586,10 +589,18 @@ install_bash_aliases_joetoo() {
 }
 
 install_script_headers_newroot() {
-    local result=0
-    install_script_headers "${newroot_mountpoint%/}/usr/sbin"; result=$?
-    report_script_header_install_results $result
-    return $result
+    # give the new system the same header files this script is running with, replacing any
+    #   already there; so versions always match and no second download is needed
+    local target="${newroot_mountpoint%/}/usr/sbin"
+    local FLAGGED=$FALSE
+    for header in "${script_headers[@]}"; do
+        j_msg "-${notice}" -p -n "installing [$header] in [$target]"
+        # 644 is good for sourced files; they do not need x
+        cp "${JOETOO_HEADER_DIR%/}/${header}" "${target}/" && chmod 644 "${target}/${header}"
+        handle_result $? '' '' "$notice" || FLAGGED=$TRUE
+    done
+    [ $FLAGGED ] && return 1
+    return 0
 }
 
 rsync_verbosity_flags() {
@@ -615,11 +626,25 @@ install_files_from_source() {
     SOURCE="${1%/}"
     DESTROOT="${newroot_mountpoint%/}"
     j_msg "-${notice}" -p "SOURCE: $SOURCE"
+    # mkimg_files is optional custom content for one particular system, so continue without it;
+    #   any other missing source is an error
+    if [ ! -d "$SOURCE" ]; then
+        if [ "$SOURCE" = "${mkimg_files%/}" ]; then
+            j_msg "-${warn}" -p "${BYon}warning:${Boff} no custom content at [$SOURCE]; continuing without it"
+            return 0
+        fi
+        j_msg "-${err}" "source directory [$SOURCE] not found"
+        return 1
+    fi
     # use rsync to copy the entire source tree into the destination root, preserving structure
     # flags: -a: archive; -H: hardlinks; -A: acls; -X: xattrs
     #   for --info=  progress2 is signle line running %; 0 is silent; 1 is individual files
     j_msg "-${notice}" -p "populating destination [$DESTROOT] with content from source [$SOURCE] ..."
-    rsync -aHAXK $(rsync_verbosity_flags) --numeric-ids --exclude='lost+found' "$SOURCE/" "$DESTROOT/"
+    # files from the package tarball belong to the user who built it, and rsync would give that ownership
+    #   to the new system's files and directories; custom content keeps the ownership it was collected with
+    local -a owner=( --chown=root:root )
+    [ "$SOURCE" = "${mkimg_files%/}" ] && owner=()
+    rsync -aHAXK $(rsync_verbosity_flags) --numeric-ids "${owner[@]}" --exclude='lost+found' "$SOURCE/" "$DESTROOT/"; result=$?
     j_msg "-${notice}" -p -n "Done populating; result:"
     handle_result $result '' "error; rsync exited with status [$result]" "$notice" || return 1
     return 0
@@ -724,11 +749,12 @@ verify-stage3-hashes() {
     j_msg "-${info}" -m "BLAKE2B_HASH...: ${BLAKE2B_HASH}"
 
     j_msg "-${notice}" -p -n "checking openssl sha512 hash ..."
-    [[ "${SHA512_DIGEST}" == "${SHA512_HASH}" ]]
+    # (-n rejects a missing file, where both values would be empty and so would match)
+    [[ -n "${SHA512_HASH}" && "${SHA512_DIGEST}" == "${SHA512_HASH}" ]]
     handle_result $? "match" "mis-match" "$notice" || FLAGGED=$TRUE
 
     j_msg "-${notice}" -p -n "checking openssl blake2b hash ..."
-    [[ "${BLAKE2B_DIGEST}" == "${BLAKE2B_HASH}" ]]
+    [[ -n "${BLAKE2B_HASH}" && "${BLAKE2B_DIGEST}" == "${BLAKE2B_HASH}" ]]
     handle_result $? "match" "mis-match" "$notice" || FLAGGED=$TRUE
     [ $FLAGGED ] && return 1
     return 0

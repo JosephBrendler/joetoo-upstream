@@ -1,0 +1,20 @@
+# list of package-relative file pathnames in which there should NOT be a copyright statement
+# release metadata
+./COPYRIGHT.exceptions
+./LICENSES.package
+./TARBALL.exclusions
+./BUG_tracker
+./ISSUE_tracker
+# certificates
+./content_for_mkenv_generic_amd64/usr/share/joetoolkit/server_certs/Brendler_Consulting_LLC_Root_CA.crt
+./content_for_mkenv_generic_amd64/usr/share/joetoolkit/server_certs/imjoe.crt
+./content_for_mkenv_generic_amd64/usr/share/joetoolkit/server_certs/imjoe.pem
+# package lists, and short generated or functional configuration
+./content_for_mkimg_template/root/example_custom_content
+./content_for_mkenv_generic_amd64/etc/joetoobuild-tools/BPN
+./content_for_mkenv_generic_amd64/etc/joetoobuild-tools/BUILD
+./content_for_mkenv_generic_amd64/etc/portage/repos.conf/eselect-repo.conf
+./content_for_mkenv_generic_amd64/etc/resolv.conf
+./content_for_mkenv_generic_amd64/var/lib/portage/world
+# short instruction notes placed in the directories they describe
+./content_for_mkimg_template/README_content_for_mkimg_template
