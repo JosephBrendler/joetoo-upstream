@@ -90,7 +90,7 @@ msg1_sequence=(
 'check and reload config'
 'run getuto to set up gentoo signature checking'
 'chroot_emerge (update) world'
-'show-next-steps'
+'run display-next-steps-env'
 )
 
 #-----[ functions ]---------------------------------------------------------------------

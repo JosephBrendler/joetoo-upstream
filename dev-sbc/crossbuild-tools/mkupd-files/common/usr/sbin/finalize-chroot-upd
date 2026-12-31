@@ -75,7 +75,7 @@ command_sequence=(
 'FEATURES="-getbinpkg" revdep-rebuild'
 'eclean-pkg'
 'eclean-dist -d'
-'show-next-steps'
+'display-next-steps-upd'
 )
 
 # don't do these until AFTER fully deployed (the CHOSTs qemu is needed in this system, but not its dependencies)
@@ -92,7 +92,7 @@ msg1_sequence=(
 'revdep_rebuild'
 'eclean-pkg'
 'eclean-dist -d'
-'show-next-steps'
+'run display-next-steps-upd'
 )
 
 #-----[ functions ]---------------------------------------------------------------------

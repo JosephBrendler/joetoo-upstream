@@ -195,7 +195,7 @@ validate-eix-db-dir() {
     message_n "setting permissions for /var/cache/eix"
     chown portage:portage /var/cache/eix ; result=$?
     if [ $result -eq 0 ] ; then
-        echo -en " $({BGon}success${Boff})"
+        echo -en " (${BGon}success${Boff})"
         right_status $TRUE
     else
         echo -en " (${BRon}fail${Boff})"
