@@ -28,9 +28,20 @@ run-dispatch-conf() {
     return $result
 }
 
+remove-stale-vim-doc-links() {
+    # vim packages emerged in the crossbuild steps link their help files with the build host's path
+    # (e.g. /usr/${TARGET}/usr/share/vim/vimfiles/doc/...). Those links are broken in this chroot, and
+    # vim-doc.eclass fails with "ln: ... File exists" when it makes the correct ones, so remove them.
+    # (only broken links are removed; the vim packages make them again)
+    message "removing broken links to vim help files, if any ..."
+    find /usr/share/vim/vim[0-9]*/doc -name '*.txt' -xtype l -print -delete 2>/dev/null
+    return 0
+}
+
 chroot_emerge-world() {
     separator ${PN} "${FUNCNAME[0]}"
     # re-run chroot_emerge -uavDN @world --keep-going
+    remove-stale-vim-doc-links
     message "about to run chroot_emerge -uavDN @world --keep-going"
     [[ $INTERACTIVE ]] && emerge_opts="-uavDNg" || emerge_opts="-uvDNg"
     eval "${chroot_emerge} ${emerge_opts} @world --keep-going" ; result=$?

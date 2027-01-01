@@ -82,7 +82,7 @@ command_sequence=(
 'edit-package-use-platform'
 'edit-package-use-common'
 'edit-package-accept-keywords'
-'FEATURES="-collision-detect -protect-owned" ${TARGET}-emerge -av joetoo-common-meta'
+'FEATURES="-collision-detect -protect-owned" ${TARGET}-emerge -av1 joetoo-common-meta'
 'run-dispatch-conf'
 'TARGET-emerge-perl-fix'
 'TARGET-emerge-world'
