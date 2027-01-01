@@ -70,7 +70,7 @@ command_sequence=(
 'eselect news read new'
 'show-elogs'
 'run-dispatch-conf'
-'${chroot_emerge} -av --depclean'
+'${chroot_emerge} -av --depclean --exclude app-emulation/qemu'
 'FEATURES="-getbinpkg" ${chroot_emerge} -av  @preserved-rebuild'
 'FEATURES="-getbinpkg" revdep-rebuild'
 'eclean-pkg'

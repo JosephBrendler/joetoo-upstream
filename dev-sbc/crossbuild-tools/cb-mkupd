@@ -76,7 +76,7 @@ command_sequence=(
 'edit-make-conf'
 'edit-package-use-platform'
 '${TARGET}-emerge -av --sync'
-'USE="${CB_POLICY_USE}" ${TARGET}-emerge -av joetoo-platform-meta'
+'USE="${CB_POLICY_USE}" ${TARGET}-emerge -av1 joetoo-platform-meta'
 'run-dispatch-conf'
 'edit-make-conf'
 'edit-package-use-platform'

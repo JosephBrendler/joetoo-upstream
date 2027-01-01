@@ -549,7 +549,7 @@ TARGET-emerge-joetoo-platform-meta() {
     # (use option -g/--getbinpkg vs feature b/c it triggers refresh of remote metadata where latter does not)
     # (use feature buildpkg vs option -b b/c it builds binaries for dependencies where latter does not)
     # (ignore collision for this package in this instance, since package.env may not exist yet)
-    local options="--update --newuse --deep --verbose --keep-going --getbinpkg"
+    local options="--update --newuse --deep --verbose --keep-going --getbinpkg --oneshot"
     local features="${FEATURES} sandbox parallel-fetch -pid-sandbox buildpkg binpkg-multi-instance"
     features="${features} -collision-detect -protect-owned"
     # explicitly set root and uses just for this package, which is foundational
@@ -893,6 +893,21 @@ copy-to-stockpile(){
     # copy ${source_file} to ${STOCKPILE}/${dest_file}
     # create STOCKPILE directory if it doesn't exist
     # assumes STOCKPILE to be assigned in the environment
+
+    # never copy an image that is still attached to a loop device (e.g. because cb-mkupd mounts the
+    # image again when it starts, even at the stockpile step). A copy made while the image is mounted
+    # has an unfinished ext4 journal, so cb-mount-binhost cannot mount it read-only
+    message_n "checking that ${source_file} is not in use"
+    if [ -n "$(losetup -j "${source_file}")" ] ; then
+        echo -e -n " (${BYon}in use${Boff})"
+        right_status $TRUE
+        message "running cb-umount before copying ..."
+        cb-umount "${BOARD}" || die "failed to cb-umount ${BOARD}"
+        [ -z "$(losetup -j "${source_file}")" ] || die "${source_file} is still in use; cannot stockpile it"
+    else
+        echo -e -n " (${BGon}not in use${Boff})"
+        right_status $TRUE
+    fi
 
     # check for existence of STOCKPILE directory (create if needed)
     message_n "examining STOCKPILE"

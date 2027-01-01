@@ -124,7 +124,12 @@ mount-board-image-as-read-only-binhost() {
     e2fsck -n ${img_partition2_dev} >/dev/null 2>&1
     result=$?
     case $result in
-        0   ) echo -e -n " (${BGon}clean${Boff})"; mount_opts="ro" ;;
+        0   ) # e2fsck -n skips an unfinished journal and can still report "clean", so check for one
+            if dumpe2fs -h ${img_partition2_dev} 2>/dev/null | grep -q needs_recovery ; then
+                echo -e -n " (${BYon}unfinished journal; copied while mounted?${Boff})"; mount_opts="ro,noload"
+            else
+                echo -e -n " (${BGon}clean${Boff})"; mount_opts="ro"
+            fi ;;
         1|2 ) echo -e -n " (${BYon}recoverable dirty journal${Boff})"; mount_opts="ro,noload" ;;
         *   ) die "${BRon}e2fsck detected corruption on ${img_partition2_dev}!${Boff} Fix before continuing"
     esac
