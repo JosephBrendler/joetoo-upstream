@@ -76,14 +76,44 @@ varlist="${varlist} BREAK bool.LOCALIZED yn.INITIALIZED_ME sync_root_src sync_ro
 
 #-----[ functions ]----------------------------------------------------
 
+check_config_settings() # verify that a config was loaded and that it assigned every setting this script needs
+{
+  local _ccs_missing=""
+  # All of these come from the config selected with eselect, so ShellCheck cannot see them assigned.
+  # It reports each variable only once, where it is first used. Keep this function above the others,
+  # so this is the one place that needs the suppression.
+  # shellcheck disable=SC2154
+  {
+    [ "$local_user" ] || _ccs_missing+=" local_user"
+    [ "$remote_user" ] || _ccs_missing+=" remote_user"
+    [ "$sync_root_src" ] || _ccs_missing+=" sync_root_src"
+    [ "$sync_root_dest" ] || _ccs_missing+=" sync_root_dest"
+    [ "$collection_directory" ] || _ccs_missing+=" collection_directory"
+    [ "${#remotehosts[@]}" -gt 0 ] || _ccs_missing+=" remotehosts"
+    # a config may collect only directories or only files, but not neither
+    if [ "${#source_dirs[@]}" -eq 0 ] && [ "${#source_files[@]}" -eq 0 ]; then
+      _ccs_missing+=" source_dirs/source_files"
+    fi
+    # this one is optional
+    [ "$collect_boot_record" ] || collect_boot_record="no"
+  }
+  [ -z "$_ccs_missing" ] && return 0
+  j_msg "-${err}" -p "config settings missing:${_ccs_missing}"
+  j_msg "-${err}" -p "select a config with: eselect ${PN} list ; eselect ${PN} set <n>"
+  return 1
+}
+# @usage check_config_settings || die "..."
+# @vars sets global collect_boot_record="no" if the config does not assign it
+# @ret 0 if every required setting is assigned; 1 (after naming the missing ones) if not
+
 initialize_command_sequence() # (POSIX) initialize command sequence for joetoo cli framework
 { ics_ret=0
   _ics_FLAGGED=$FALSE
-  j_msg -${info} -n -m "creating tempfile for command sequnce"
-  cmd_seq_file=$(mktemp /tmp/${PN}.XXXXXX)
+  j_msg "-${info}" -n -m "creating tempfile for command sequnce"
+  cmd_seq_file=$(mktemp "/tmp/${PN}.XXXXXX")
   handle_result $? "$cmd_seq_file" '' "$info" || _ics_FLAGGED=$TRUE
 
-  j_msg -${info} -n -p "setting trap to remove tempfile on EXIT"
+  j_msg "-${info}" -n -p "setting trap to remove tempfile on EXIT"
   trap 'rm -f "$cmd_seq_file"' EXIT
   handle_result $? "trap set" '' "$info" || _ics_FLAGGED=$TRUE
 
@@ -115,19 +145,19 @@ stop_ssh_agent  ${local_user}${US}stop ssh agent
 EOF
   handle_result $? "num_cmds: $num_cmds" '' || _ics_FLAGGED=$TRUE
 
-  j_msg -${info} -n -m "initailizing starting_step"
+  j_msg "-${info}" -n -m "initailizing starting_step"
   starting_step=1
-  handle_result $? "$starting_step" '' $info || _ics_FLAGGED=$TRUE
+  handle_result $? "$starting_step" '' "$info" || _ics_FLAGGED=$TRUE
 
-  j_msg -${info} -n -m "initializing stopping step"
+  j_msg "-${info}" -n -m "initializing stopping step"
   stopping_step="$num_cmds"
-  handle_result $? "$stopping_step" '' $info || _ics_FLAGGED=$TRUE
+  handle_result $? "$stopping_step" '' "$info" || _ics_FLAGGED=$TRUE
 
   [ "$_ics_FLAGGED" ] && ics_ret=1
   export num_cmds
   export cmd_seq_file
   unset -v _ics_entry _ics_FLAGGED _ics_result
-  return $ics_ret
+  return "$ics_ret"
 }
 # @usage initialize_command_sequence || die "failed to initialize_command_sequence"
 # @vars sets global num_cmds, cmd_seq_file
@@ -142,19 +172,18 @@ EOF
 #-----[ Demonstration Sub-function Stubs ]---------------------------------------------------------------------
 
 # shellcheck disable=SC2329
-# shellcheck disable=SC2086
 
 maybe_mkdir() {
   # don't flag; die over error
   _mm_dir="$1"
   _mm_path="${sync_root_src%/}/${collection_directory%/}/${_mm_dir}"
-  j_msg -${notice} -M $idx_seedling -p -n "maybe making directory [${_mm_dir}]"
+  j_msg "-${notice}" -M "$idx_seedling" -p -n "maybe making directory [${_mm_dir}]"
   if [ ! -d "${_mm_path}" ] ; then
     mkdir -p "${_mm_path}" &>/dev/null ; _mm_result=$?
-    handle_result $_mm_result "created" "" ${notice} || \
+    handle_result "$_mm_result" "created" "" "${notice}" || \
       die "failed to mkdir -p ${_mm_path}" "$_mm_result"
   else
-    handle_result 0 "exists" "" ${notice}
+    handle_result 0 "exists" "" "${notice}"
   fi
   unset -v _mm_dir _mm_path _mm_result
   return 0
@@ -162,6 +191,7 @@ maybe_mkdir() {
 
 copy_dirs() {
   # flag, but don't die over error
+  local _cd_FLAGGED=$FALSE
   for ((i=0; i<${#source_dirs[@]}; i++)); do
     _src="${source_dirs[$i]}"
     _z="$(printf '%s' "$_src" | sed 's|^/||')"
@@ -169,7 +199,7 @@ copy_dirs() {
 
     maybe_mkdir "${_z}"
 
-    j_msg -${notice} -M $idx_tree_deciduous -p -n \
+    j_msg "-${notice}" -M "$idx_tree_deciduous" -p -n \
       "copying ${BMon}dir${BYon} ${_src}${Boff} content"
     # To copy all files, including those with and without a leading '.',
     # from a source directory (source_dir) to a destination directory (destination_dir)
@@ -177,45 +207,47 @@ copy_dirs() {
     #   cp -a source_dir/. destination_dir
     #   cp -a source_dir/{.,}* destination_dir   # didn't work here
     if [ "${verbosity}" -gt "${notice}" ] ; then
-      j_msg -${notice} -mp ""   # newline so verbose cp output starts cleanly
+      j_msg "-${notice}" -mp ""   # newline so verbose cp output starts cleanly
       cp -a -v "${_src%/}/." "${_dst}"
     else
       cp -a "${_src%/}/." "${_dst}"
     fi
     _result=$?
-    right_status $_result ${notice} || FLAGGED=$TRUE
+    right_status "$_result" "${notice}" || _cd_FLAGGED=$TRUE
     # unset loop-local variables for each iteration
     unset -v _src _z _dst _result
   done
-  [ "$FLAGGED" ] && return 1
+  [ "$_cd_FLAGGED" ] && return 1
   return 0
 }
 
 copy_files() {
   # flag, but don't die over error
+  local _cf_FLAGGED=$FALSE
   # note: ${source_files[@]} entries can include wildcards like '/etc/dir/fn*.txt'
   #   so these must be treated as patterns, not literal filenames. Therefor,
   #   leave ${source_files[@]} unquoted in the for loop top line to ensure the
   #   wildcard expansion is allowed to "word-split" so each file is an iteration
+  # shellcheck disable=SC2068
   for source_file in ${source_files[@]}; do
     # use -- (end of opts) to ensure any - in filename isnt interpreted as an option
     _z=$(dirname -- "${source_file}" | sed 's|^/||')
     _dst="${sync_root_src%/}/${collection_directory%/}/${_z%/}"
     maybe_mkdir "${_z}"
-    j_msg -${notice} -M $idx_fluttering_leaf -p -n \
+    j_msg "-${notice}" -M "$idx_fluttering_leaf" -p -n \
       "copying ${BCon}file${Boff} [${source_file}]"
     if [ "${verbosity}" -gt "${notice}" ] ; then
-      j_msg -${notice} -mp ""   # newline so verbose cp output starts cleanly
+      j_msg "-${notice}" -mp ""   # newline so verbose cp output starts cleanly
       cp -a -v -- "${source_file}" "${_dst}/"
     else
       cp -a -- "${source_file}" "${_dst}/"
     fi
     _result=$?
-    right_status $_result ${notice} || FLAGGED=$TRUE
+    right_status "$_result" "${notice}" || _cf_FLAGGED=$TRUE
     # unset loop-local variables for each iteration
     unset -v _z _dst _result
   done
-  [ "$FLAGGED" ] && return 1
+  [ "$_cf_FLAGGED" ] && return 1
   return 0
 }
 
@@ -227,24 +259,25 @@ record_boot_setup() {
   # them belong to this system's disk, not to the new one.
   # flag, but don't die over error
   if [ "${collect_boot_record}" != "yes" ] ; then
-    j_msg -${notice} -p "boot record not requested by this config; skipping"
+    j_msg "-${notice}" -p "boot record not requested by this config; skipping"
     return 0
   fi
   local _rb_FLAGGED=$FALSE _rb_MOUNTED=$FALSE
   local _rb_rel="etc/crossbuild-tools/boot_record"
   local _rb_dst="${sync_root_src:?}/${collection_directory:?}/${_rb_rel}"
   local _rb_status=0 _rb_result=0 _rb_file="" _rb_pkg="" _rb_flag="" _rb_use="" _rb_built=""
+  local -a _rb_iuse=()
 
   maybe_mkdir "${_rb_rel}/boot"
 
   # joetoo fstab entries for /boot are noauto, so mount it (read-only) if necessary
   checkboot ; _rb_status=$?
   if [ $(( _rb_status & 1 )) -ne 0 ] ; then   # bit 0: /boot is in fstab but is not mounted
-    j_msg -${notice} -p -n "mounting /boot read-only"
+    j_msg "-${notice}" -p -n "mounting /boot read-only"
     mount -o ro /boot ; _rb_result=$?
-    handle_result $_rb_result "mounted" "failed to mount /boot" ${notice}
-    if [ $_rb_result -ne 0 ] ; then
-      j_msg -${err} -p "cannot record the boot setup without /boot"
+    handle_result "$_rb_result" "mounted" "failed to mount /boot" "${notice}"
+    if [ "$_rb_result" -ne 0 ] ; then
+      j_msg "-${err}" -p "cannot record the boot setup without /boot"
       return 1
     fi
     _rb_MOUNTED=$TRUE
@@ -254,35 +287,35 @@ record_boot_setup() {
   for _rb_file in config.txt cmdline.txt joetooEnv.txt armbianEnv.txt boot.cmd \
                   extlinux/extlinux.conf grub/grub.cfg ; do
     if [ -f "/boot/${_rb_file}" ] ; then
-      j_msg -${notice} -p -n "recording /boot/${_rb_file}"
+      j_msg "-${notice}" -p -n "recording /boot/${_rb_file}"
       cp -- "/boot/${_rb_file}" "${_rb_dst}/boot/${_rb_file##*/}" ; _rb_result=$?
-      right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+      right_status "$_rb_result" "${notice}" || _rb_FLAGGED=$TRUE
     elif [ -f "${_rb_dst}/boot/${_rb_file##*/}" ] ; then
       # this system no longer has it, so drop the copy from an earlier record
-      j_msg -${notice} -p -n "dropping old copy of ${_rb_file##*/} from the record"
+      j_msg "-${notice}" -p -n "dropping old copy of ${_rb_file##*/} from the record"
       rm -- "${_rb_dst:?}/boot/${_rb_file##*/}" ; _rb_result=$?
-      right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+      right_status "$_rb_result" "${notice}" || _rb_FLAGGED=$TRUE
     fi
   done
-  j_msg -${notice} -p -n "recording /etc/fstab"
+  j_msg "-${notice}" -p -n "recording /etc/fstab"
   cp -- /etc/fstab "${_rb_dst}/fstab" ; _rb_result=$?
-  right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+  right_status "$_rb_result" "${notice}" || _rb_FLAGGED=$TRUE
 
   # every file and link in /boot: size, date, name, and target if it is a link
   # (a link such as Image -> vmlinuz-... is how some boards select a kernel)
-  j_msg -${notice} -p -n "recording the files and links in /boot"
+  j_msg "-${notice}" -p -n "recording the files and links in /boot"
   find /boot -maxdepth 2 \( -type f -o -type l \) -printf '%s\t%TF\t%p\t%l\n' > "${_rb_dst}/boot_files"
   _rb_result=$?
-  right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+  right_status "$_rb_result" "${notice}" || _rb_FLAGGED=$TRUE
 
-  if [ $_rb_MOUNTED ] ; then
-    j_msg -${notice} -p -n "unmounting /boot"
+  if [ "$_rb_MOUNTED" ] ; then
+    j_msg "-${notice}" -p -n "unmounting /boot"
     umount /boot ; _rb_result=$?
-    right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+    right_status "$_rb_result" "${notice}" || _rb_FLAGGED=$TRUE
   fi
 
   # the running system
-  j_msg -${notice} -p -n "recording the running kernel and board model"
+  j_msg "-${notice}" -p -n "recording the running kernel and board model"
   {
     printf 'recorded=%s\n' "$(date +%F)"
     printf 'hostname=%s\n' "$(hostname)"
@@ -295,16 +328,18 @@ record_boot_setup() {
     done
     true
   } > "${_rb_dst}/system" ; _rb_result=$?
-  right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+  right_status "$_rb_result" "${notice}" || _rb_FLAGGED=$TRUE
 
   # installed firmware, kernel and board packages: name-version, repository, build date, USE flags set
   # (read from Portage's own records, so this needs no other tool)
-  j_msg -${notice} -p -n "recording the boot firmware and kernel packages"
+  j_msg "-${notice}" -p -n "recording the boot firmware and kernel packages"
   for _rb_pkg in /var/db/pkg/sys-boot/* /var/db/pkg/sys-kernel/* \
                  /var/db/pkg/dev-sbc/sbc-headless-meta-* /var/db/pkg/joetoo-base/joetoo-platform-meta-* ; do
     [ -f "${_rb_pkg}/USE" ] || continue
     _rb_use=""
-    for _rb_flag in $(cat "${_rb_pkg}/IUSE" 2>/dev/null) ; do
+    _rb_iuse=()
+    [ -f "${_rb_pkg}/IUSE" ] && read -r -a _rb_iuse < "${_rb_pkg}/IUSE"
+    for _rb_flag in "${_rb_iuse[@]}" ; do
       _rb_flag="${_rb_flag#[+-]}"
       case " $(tr '\n' ' ' < "${_rb_pkg}/USE") " in
         *" ${_rb_flag} "* ) _rb_use="${_rb_use:+${_rb_use} }${_rb_flag}" ;;
@@ -314,7 +349,7 @@ record_boot_setup() {
     printf '%s\t%s\t%s\t%s\n' "${_rb_pkg#/var/db/pkg/}" \
       "$(cat "${_rb_pkg}/repository" 2>/dev/null)" "${_rb_built:-unknown}" "${_rb_use}"
   done > "${_rb_dst}/packages" ; _rb_result=$?
-  right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+  right_status "$_rb_result" "${notice}" || _rb_FLAGGED=$TRUE
 
   [ "$_rb_FLAGGED" ] && return 1
   return 0
@@ -322,18 +357,18 @@ record_boot_setup() {
 
 maybe_create_collection_directory() {
   # don't flag; die over error
-  j_msg -${notice} -M $idx_shovel -p "maybe creating collection directory"
-  j_msg -${notice} -M $idx_hammer -p -n "  collection directory: [${collection_directory}]"
+  local _mc_cd="" _mc_rc=0
+  j_msg "-${notice}" -M "$idx_shovel" -p "maybe creating collection directory"
+  j_msg "-${notice}" -M "$idx_hammer" -p -n "  collection directory: [${collection_directory}]"
   _mc_cd="${sync_root_src%/}/${collection_directory}"
   if [ ! -d "${_mc_cd}" ] ; then
     # -- (end of opts) protects against dirnames beginning w -
-    mkdir -- "${_mc_cd}" && _mc_result=$?
-    handle_result $_mc_result "created" "" ${notice} || \
-      die "failed to mkdir ${_mc_cd}" $_mc_result
+    mkdir -- "${_mc_cd}" || _mc_rc=$?
+    handle_result "$_mc_rc" "created" "" "${notice}" || \
+      die "failed to mkdir ${_mc_cd}" "$_mc_rc"
   else
-    handle_result 0 "exists" "" ${notice}
+    handle_result 0 "exists" "" "${notice}"
   fi
-  unset -v _mc_cd _mc_result
   return 0
 }
 
@@ -341,12 +376,12 @@ maybe_create_collection_directory() {
 show_tree() {
   st_ret=0
   _st_cd="${sync_root_src%/}/${collection_directory}"
-  j_msg -${notice} -M $idx_tree_deciduous -p "please inspect results in [${_st_cd}] ..."
+  j_msg "-${notice}" -M "$idx_tree_deciduous" -p "please inspect results in [${_st_cd}] ..."
   # -- (end of opts) protects against dirnames beginning w -
   tree -a -- "$_st_cd"; st_ret=$?
-  j_msg -${notice} -mp ""  # severity-aware newline
+  j_msg "-${notice}" -mp ""  # severity-aware newline
   unset -v _st_cd
-  return $st_ret
+  return "$st_ret"
 }
 
 transfer_results() {
@@ -362,11 +397,13 @@ transfer_results() {
 
   # source environment variables to guarantee persistence
   if [ -f "${AGENT_ENV_FILE}" ]; then
-    j_msg -${notice} -p -n "sourcing AGENT_ENV_FILE..."
+    j_msg "-${notice}" -p -n "sourcing AGENT_ENV_FILE..."
+    # (written by start_ssh_agent at run time, so there is no file for ShellCheck to follow)
+    # shellcheck source=/dev/null
     source "${AGENT_ENV_FILE}"
-    right_status $? ${notice} || die "failed to source AGENT_ENV_FILE" 1
+    right_status $? "${notice}" || die "failed to source AGENT_ENV_FILE" 1
   else
-    j_msg -${err} "AGENT_ENV_FILE not found"
+    j_msg "-${err}" "AGENT_ENV_FILE not found"
     return 2
   fi
 
@@ -375,20 +412,20 @@ transfer_results() {
     response=""  # re-initialize yns_prompt global
     if [ "$INTERACTIVE" ]; then yns_prompt "$_tr_msg"; else response="yes"; fi
     case "${response:0:1}" in
-      [nN]) j_msg -${err} "aborting as instructed"; return 2 ;;
-      [sS]) j_msg -${notice} -p "skipping transfer to ${remotehost}, as instructed" ;;
+      [nN]) j_msg "-${err}" "aborting as instructed"; return 2 ;;
+      [sS]) j_msg "-${notice}" -p "skipping transfer to ${remotehost}, as instructed" ;;
       [yY])
-          j_msg -${notice} -p "Validating availability of environment variables:"
+          j_msg "-${notice}" -p "Validating availability of environment variables:"
           env | grep SSH ; _tr_result=$?
-          j_msg -${notice} -p -n "done validating availability of environment variables; result:"
-          right_status $_tr_result ${notice}
+          j_msg "-${notice}" -p -n "done validating availability of environment variables; result:"
+          right_status "$_tr_result" "${notice}"
 
-          j_msg -${notice} -p "Validating accessibility of SSH_AUTH_SOCK"
+          j_msg "-${notice}" -p "Validating accessibility of SSH_AUTH_SOCK"
           ls -l "$SSH_AUTH_SOCK" 2>/dev/null ; _tr_result=$?
-          handle_result $_tr_result "confirmed" "" ${notice} || \
+          handle_result "$_tr_result" "confirmed" "" "${notice}" || \
             die "No access to SSH_AUTH_SOCK, or variable is empty" 3
 
-          j_msg -${notice} -p "Validation complete"
+          j_msg "-${notice}" -p "Validation complete"
           # execute rsync as ROOT (to read root-owned 0600 files)
           # script runs as root, so sudo -E is not needed
           # --rsync-path="sudo rsync" ensures the remote side runs rsync as root
@@ -399,12 +436,12 @@ transfer_results() {
           rsync_cmd=( rsync )
           # add option flags and metadata
           rsync_opts=( -a )   # archive mode: preserves times, permissions, and directory structure
-          if [ $DEBUG ] || [ "$verbosity" -ge "$info" ] ; then
+          if [ "$DEBUG" ] || [ "$verbosity" -ge "$info" ] ; then
               local v_count=$(( verbosity - notice ))   # notice=5 and max, debug=7 so v_count always <= 2
               [ "$v_count" -lt 0 ] && v_count=0
-              while [ $v_count -gt 0 ]; do
+              while [ "$v_count" -gt 0 ]; do
                   rsync_opts+=( -v )  # increase verbosity
-                  v_count=$(( vcount - 1 ))
+                  v_count=$(( v_count - 1 ))
               done
           else
               rsync_opts+=( -q )  # suppress non-error output
@@ -432,16 +469,16 @@ transfer_results() {
           rsync_cmd+=( "${sync_root_src%/}/${collection_directory%/}" )
           rsync_cmd+=( "${remote_user}@${remotehost}:${sync_root_dest%/}/" )
           # execute
-          j_msg -${notice} -p "${BWon}(Notice)${Boff}Transferring results with command [${Gon}${rsync_cmd[@]}${Boff}]"
+          j_msg "-${notice}" -p "${BWon}(Notice)${Boff}Transferring results with command [${Gon}${rsync_cmd[*]}${Boff}]"
           "${rsync_cmd[@]}" ; _tr_result=$?
-          j_msg -${notice} -p -n "rsync command complete; result:"
-          handle_result $_tr_result "${bin_face_beam} success" "${bin_explosion} failed" ${notice} || \
+          j_msg "-${notice}" -p -n "rsync command complete; result:"
+          handle_result "$_tr_result" "${bin_face_beam} success" "${bin_explosion} failed" "${notice}" || \
             die "rsync transfer over ssh failed with status [$_tr_result]" 4
           ;;
-      *    ) j_msg -${err}  "invalid case [${response}] in ${FUNCNAME[0]}"; return 5 ;;
+      *    ) j_msg "-${err}"  "invalid case [${response}] in ${FUNCNAME[0]}"; return 5 ;;
     esac
   done # next remotehost
-  return $tr_ret
+  return "$tr_ret"
 }
 # exit status codes:
 # 0: success; 1: failed to source AGENT_ENV_FILE, 2: aborting as instructed
@@ -455,31 +492,36 @@ transfer_results() {
 checkroot
 separator "$(hostname)" "${PN}-${BUILD}"
 
-j_msg -${info} -m "my PID: $$"
+j_msg "-${info}" -m "my PID: $$"
 
 app_configure || die "failed to app_configure"
 
 # re-assign varlist variables appended at the top of the script and thus
 # over-written by app_configure
-j_msg -${info} -n -m "(re)assigning LOCALIZED"
+j_msg "-${info}" -n -m "(re)assigning LOCALIZED"
 LOCALIZED=$TRUE
-handle_result $? "$(TrueFalse $LOCALIZED)" "failed to reassign LOCALIZED"  ${info}
-j_msg -${info} -n -m "(re)assigning INITIALIZED_ME"
+handle_result $? "$(TrueFalse "$LOCALIZED")" "failed to reassign LOCALIZED"  "${info}"
+j_msg "-${info}" -n -m "(re)assigning INITIALIZED_ME"
 INITIALIZED_ME="yes"
-handle_result $? "$INITIALIZED_ME" "failed to reassign INITIALIZED_ME" ${info}
+handle_result $? "$INITIALIZED_ME" "failed to reassign INITIALIZED_ME" "${info}"
 
 
-d_do show_config ${info}  # show config prior to processing cmdline only at info/debug verbosity
-j_msg -${debug} -p "(BEFORE process_cmdline)"
+d_do show_config "${info}"  # show config prior to processing cmdline only at info/debug verbosity
+j_msg "-${debug}" -p "(BEFORE process_cmdline)"
 
 process_cmdline "$@" || die "failed to process_cmdline"
 
-show_config
-j_msg -${debug} -p "(AFTER process_cmdline)"
+# (after process_cmdline, so that e.g. --help works without a config)
+check_config_settings || die "no usable config is selected"
 
+show_config
+j_msg "-${debug}" -p "(AFTER process_cmdline)"
+
+# status_file is assigned by app_configure, but the generated ShellCheck stub does not include it
+# shellcheck disable=SC2154
 run_sequence "$status_file" "$starting_step" "$stopping_step"
 result=$?
 separator "$PN-$BUILD" "(Done)"
-j_msg -${notice} -m -n "$PN complete. Results:"
-handle_result $result "" "" ${notice}
+j_msg "-${notice}" -m -n "$PN complete. Results:"
+handle_result $result "" "" "${notice}"
 exit $result

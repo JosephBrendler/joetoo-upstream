@@ -2,3 +2,4 @@
 ./COPYRIGHT.exceptions
 ./LICENSES.package
 # find ./ -type f -iname '[01]*' | sort | grep -v 01_heading
+./script_header_joetoo.shellcheck_filtered_stub

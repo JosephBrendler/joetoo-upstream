@@ -21,27 +21,27 @@ systems can be re-built with a state-of-art stage3.  This is particularly
 important for small/slow/small-memory systems that would take way too long
 to compile updates to large packages like gcc, llvm, etc. (it should be
 faster to just re-build them when the new versions need to be deployed).
-Use the "sensitive" config, or "sensitive_desktop" for a system with a
-display manager. On the build host, cb-mkimg copies the result into the
+Use the "mkimg_sensitive" config, or "mkimg_sensitive_desktop" for a system
+with a display manager. On the build host, cb-mkimg copies the result into the
 image as custom content.
 
 Use case (2): developers of dev-sbc/crossbuild-tools need to populate the
 file system tree at mkenv-files with the system files common across
-joetoo systems.  Use the "basic" config from time to time, review the
-result, and copy what is needed into the package. cb-mkenv does not read
+joetoo systems.  Use the "mkenv_template" config from time to time,
+review the result, and copy what is needed into the package. cb-mkenv does not read
 the result itself.
 
-Use case (3): a system that is unique, such as a router. Copy the "template"
-config to a name of your own, such as collect-system-files_private_router.conf,
+Use case (3): a system that is unique, such as a router. Copy the
+"mkimg_template" config to a name of your own, such as collect-system-files_private_router.conf,
 in /etc/collect-system-files/configs/. The eselect module lists it with the
 others. Keep such a config out of this package, because its list of files
 describes the setup of one system on your network.
 
 configs provided:
-    basic               files common to joetoo systems (nothing sensitive)
-    sensitive           what cb-mkimg needs to rebuild one system (private)
-    sensitive_desktop   the same, plus the display manager (private)
-    template            collects nothing; copy it to make your own
+    mkenv_template            files common to joetoo systems (nothing sensitive)
+    mkimg_sensitive           what cb-mkimg needs to rebuild one system (private)
+    mkimg_sensitive_desktop   the same, plus the display manager (private)
+    mkimg_template            collects nothing; copy it to make your own
 
 boot record:
 A config with collect_boot_record="yes" also records how the system boots, in
@@ -59,6 +59,8 @@ nothing in it is copied over the image's /boot or /etc/fstab.
     /etc/collect-system-files/collect-system-files.conf -->
 				/etc/collect-system-files/configs/collect-system-file_<hostname>.conf
 
-		20270101 - added the boot record; "sensitive" no longer collects /etc/fstab;
-    removed configs headless_sbc (use sensitive), gmki91_ipv6 and
+		20270101 - added the boot record; configs are now named for the tool they serve:
+    basic is mkenv_template, sensitive is mkimg_sensitive (and no longer collects
+    /etc/fstab), sensitive_desktop is mkimg_sensitive_desktop, and template is
+    mkimg_template. Removed headless_sbc (use mkimg_sensitive), gmki91_ipv6 and
     ElrondRouterShorewallDnsVpnNtpEtc (now private configs)

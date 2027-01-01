@@ -18,7 +18,9 @@ handle_local_arg() # (POSIX) local compound arg handler to extend cli in script_
   j_msg "-${debug}" -p "in handle_local_arg with _hla_arg: [$_hla_arg], _hla_operand: [$_hla_operand]"
   case "$_hla_arg" in
     "-"[oO] | "--only" )
-      stopping_step="$starting_step" || hla_ret = 1
+      ## shellcheck (warning): starting_step is referenced but not assigned
+      # shellcheck disable=SC2154
+      stopping_step="$starting_step" || hla_ret=1
       j_msg "-${notice}" -p "assigned stopping_step = starting_step [$stopping_step]"
       ;;
     * )
@@ -29,7 +31,7 @@ handle_local_arg() # (POSIX) local compound arg handler to extend cli in script_
       ;;
   esac
   j_msg "-${debug}" -p "handle_local_arg complete, returning [$hla_ret]"
-  unset -v _hla_arg _hla_operand _hla_result
+  unset -v _hla_arg _hla_operand
   return "$hla_ret"
 }
 # @usage handle_local_arg (called from script_header_joetoo)
@@ -41,11 +43,12 @@ handle_local_arg() # (POSIX) local compound arg handler to extend cli in script_
 
 handle_local_compound_arg() # (POSIX) local compound arg handler to extend cli in script_header_joetoo
 { hlca_ret=0; _hlca_char="$1" # Get the first character of the parent's _pca_args directly as $1 now
-#{ hlca_ret=0; _hlca_char="${_pca_args%${_pca_args#?}}" # Get the first character of _pca_args
-  j_msg "-${debug}" -p "in handle_local_compound_arg with _pca_args: [$_pca_args], _hlca_char: [$_hlca_char]"
+  j_msg "-${debug}" -p "in handle_local_compound_arg with _hlca_char: [$_hlca_char]"
   case "$_hlca_char" in
     [oO] )
-      stopping_step="$starting_step" || hla_ret = 1
+      ## shellcheck (warning): starting_step is referenced but not assigned
+      # shellcheck disable=SC2154
+      stopping_step="$starting_step" || hlca_ret=1
       j_msg "-${notice}" -p "assigned stopping_step = starting_step [$stopping_step]"
       ;;
     *    )
