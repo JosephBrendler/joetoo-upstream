@@ -1,3 +1,8 @@
+# Copyright 2025-2027 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+README
 collect-system-files replaces dev-sbc/crossbuild-tools
 internal tools cb-collect-basic and cb-collect-sensitive with a
 separate collect-system-files tool in the eponymous package

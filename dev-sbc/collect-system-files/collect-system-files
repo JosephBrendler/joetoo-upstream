@@ -1,5 +1,8 @@
 #!/bin/bash
-# collect-system-files_new (c) Joe Brendler 2026-7789
+# Copyright 2025-2027 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# collect-system-files - collect key configuration files and transport to server, preserving ownership and permissions
 #
 JOETOO_HEADER_DIR="/usr/sbin"
 #JOETOO_HEADER_DIR=/home/joe/myUtilities/dev-util/script_header_joetoo
