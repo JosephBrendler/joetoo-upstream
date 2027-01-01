@@ -1,0 +1,14 @@
+# Copyright 2025-2027 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# /etc/portage/bashrc - joetoo hook functions for portage ebuild phases
+# (installed from joetoo_bashrc by joetoo-per-package-env with USE=consumer)
+#
+
+# pre_src_unpack - portage calls this before it unpacks source to compile a package
+# (it is not called when a binary package is installed)
+pre_src_unpack() {
+    if [[ ${JOETOO_BINPKG_ONLY} == yes ]]; then
+        die "policy: ${CATEGORY}/${PN} must come from a binary package on this machine"
+    fi
+}

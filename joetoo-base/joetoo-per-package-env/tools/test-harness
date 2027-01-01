@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright 2025-2026 Joseph Brendler
+# Copyright 2025-2027 Joseph Brendler
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # test-harness - rigorously test whether packages in package.env actually fail to build with distcc
@@ -201,9 +201,24 @@ excepted+=(
   app-text/poppler
   dev-util/intel-graphics-compiler
 )
+# category 3 - packages affected by the documented distcc/Waf
+# implicit dependency filename incompatibility.
 #
-# category 3 - these packages failed test-harness and while they are not conclusively
-# incompatible with distcc, there is historical evidence that they are not "distcc-friendly"
+# Gentoo bug: https://bugs.gentoo.org/581900
+# See comments #20, #28 and #29 (proposed corrective patch).
+#
+# Independently reproduced on gmki91, 2026-12-13:
+#   talloc-2.5.0 and tevent-0.17.2: compile failure
+#   samba-4.24.8-r1: equivalent configuration-probe behavior
+#
+# Remote-only builds may pass because Waf's -MMD probe fails,
+# disabling gccdeps. Mixed local/remote builds may fail when
+# the probe succeeds locally but remote preprocessing generates
+# incorrectly named dependency files.
+#
+# Standalone testing confirmed the explicit -MF workaround.
+# Retain nodist_features.conf pending upstream correction
+# and successful mixed local/remote qualification.
 #
 excepted+=(
   net-fs/samba

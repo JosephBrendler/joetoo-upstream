@@ -1,0 +1,46 @@
+# Copyright 2025-2027 Joseph Brendler
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# joetoo-never-compile - packages this machine must install from a binary package
+#
+# installed only with USE=consumer, beside package.env (portage reads both)
+# lift it for one command with: JOETOO_BINPKG_ONLY=no emerge ...
+#
+# toolchain
+sys-devel/gcc joetoo_binpkg_only.conf
+sys-devel/binutils joetoo_binpkg_only.conf
+sys-libs/glibc joetoo_binpkg_only.conf
+# LLVM
+llvm-core/clang joetoo_binpkg_only.conf
+llvm-core/lld joetoo_binpkg_only.conf
+llvm-core/lldb joetoo_binpkg_only.conf
+llvm-core/llvm joetoo_binpkg_only.conf
+llvm-core/mlir joetoo_binpkg_only.conf
+llvm-core/polly joetoo_binpkg_only.conf
+llvm-runtimes/compiler-rt joetoo_binpkg_only.conf
+llvm-runtimes/compiler-rt-sanitizers joetoo_binpkg_only.conf
+llvm-runtimes/libcxx joetoo_binpkg_only.conf
+llvm-runtimes/openmp joetoo_binpkg_only.conf
+# other languages (dev-lang/rust-bin is already compiled, so it is not listed)
+dev-lang/ghc joetoo_binpkg_only.conf
+dev-lang/go joetoo_binpkg_only.conf
+dev-lang/rust joetoo_binpkg_only.conf
+dev-lang/spidermonkey joetoo_binpkg_only.conf
+net-libs/nodejs joetoo_binpkg_only.conf
+# browsers, web engines and office
+app-office/libreoffice joetoo_binpkg_only.conf
+dev-qt/qtwebengine joetoo_binpkg_only.conf
+mail-client/thunderbird joetoo_binpkg_only.conf
+net-libs/webkit-gtk joetoo_binpkg_only.conf
+www-client/firefox joetoo_binpkg_only.conf
+# databases
+dev-db/mariadb joetoo_binpkg_only.conf
+dev-db/mysql joetoo_binpkg_only.conf
+# other large packages
+app-antivirus/clamav joetoo_binpkg_only.conf
+app-emulation/qemu joetoo_binpkg_only.conf
+media-libs/mesa joetoo_binpkg_only.conf
+# kernel: do not enable this until make.conf stops excluding the kernel from
+#   binary packages on a consumer (--usepkg-exclude); until then there would be
+#   no way to install it
+#sys-kernel/gentoo-kernel joetoo_binpkg_only.conf

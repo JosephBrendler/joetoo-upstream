@@ -1,4 +1,4 @@
-# Copyright 2025-2026 Joseph Brendler
+# Copyright 2025-2027 Joseph Brendler
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # README  - summarize role of each .conf file supporting package.env
@@ -12,12 +12,23 @@
 # lang-en_US-UTF-8.conf ------------ force LANG=en_US.UTF-8 for the selected package
 # bind_ldflags.conf ---------------- add BIND build-tree library paths with -Wl,-rpath-link for transitive linking
 # j1_makeopts.conf ----------------- serialize package builds (prohibit parallel) with MAKEOPTS="-j1"
+#     (only for a package that fails in parallel; use j2 or j4 to limit memory use)
+# j2_makeopts.conf ----------------- limit package build concurrency to MAKEOPTS="-j2"
+# joetoo_binpkg_only.conf ---------- never compile the package on this machine (**)
+#     ** used only by joetoo-never-compile, and enforced by /etc/portage/bashrc
+#     lift it for one command with: JOETOO_BINPKG_ONLY=no emerge ...
 # linker_assist.conf --------------- add --copy-dt-needed-entries to help resolve transitive linker dependencies
 # nodist_features.conf ------------- disable distcc (FEATURES=-distcc)
 # nobin_features.conf -------------- deprecated (**)
 #     ** source-only installation policy is enforced separately by
 #     EMERGE_DEFAULT_OPTS --usepkg-exclude
 #     (in joetoo-platform-meta make.conf template)
+#
+# USE=consumer - also install two files, for a machine that installs large packages
+#   only from binary packages --
+#   /etc/portage/package.env/joetoo-never-compile (the list of packages)
+#   /etc/portage/bashrc (the hook that stops a listed package from compiling;
+#     its source here is joetoo_bashrc)
 #
 # tools/test-harness - test all packages that have been accumulated in package.env with nodist_features.conf
 #   to help determine if they are in fact still incompatible with distcc
