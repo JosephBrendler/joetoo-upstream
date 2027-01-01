@@ -25,8 +25,9 @@ dev-util/mkinitramfs **
 dev-util/script_header_joetoo **
 dev-util/Terminal **
 net-misc/cloudsync **
-
 net-misc/ddns **
+
+dev-util/joetoo-kwin **
 
 sys-kernel/kernelupdate **
 sys-kernel/check-config **
@@ -221,39 +222,6 @@ sys-kernel/linux_arm64_meson-g12b-a311d-libretech-cc_armbian_kernel_image ~*
 # it would be eaiser if this worked
 sys-kernel/linux_arm64_*_armbian_kernel_image ~*
 
-# for my text2pdf script
-app-text/enscript * ~* **
-app-text/a2ps * ~* **
-
-# for ua2pdf
->=dev-python/weasyprint-69.0::gentoo * ~* **
->=dev-python/pydyf-0.12.1::gentoo * ~*
->=dev-python/tinyhtml5-2.1.0::gentoo * ~*
-
-# from monolithic
-app-misc/resolve-march-native * ~*
-sys-devel/gettext -~arm64
-
-#for nextcloud
-media-gfx/imagemagick ~arm64
-
-# for jping
-net-misc/ipcalc-ng * ~* **
-
-#for python cryptography
-dev-python/pyopenssl * ~*
->=dev-python/cryptography-49.0.0::gentoo * ~*
-
-# for 86box
->=app-emulation/86Box-6.0::gentoo * ~* **
-
-# for floppy
->=app-misc/fdutils-5.6_p2::gentoo * ~* **
-
-# for openvpn
-sec-keys/openpgp-keys-openvpn * ~* **
-sec-keys/* * ~* **
-
 # required by shellcheck
 dev-util/shellcheck * ~*
 >=dev-haskell/aeson-2.2.3.0-r2::gentoo * ~*
@@ -316,3 +284,45 @@ dev-util/shellcheck * ~*
 >=dev-haskell/text-iso8601-0.1.1 * ~*
 >=dev-haskell/witherable-0.5 * ~*
 >=dev-haskell/colour-2.3.6 * ~*
+
+# for my text2pdf script
+app-text/enscript * ~* **
+app-text/a2ps * ~* **
+
+# for ua2pdf
+>=dev-python/weasyprint-69.0::gentoo * ~* **
+>=dev-python/pydyf-0.12.1::gentoo * ~*
+>=dev-python/tinyhtml5-2.1.0::gentoo * ~*
+
+# from monolithic
+app-misc/resolve-march-native * ~*
+sys-devel/gettext -~arm64
+
+#for nextcloud
+media-gfx/imagemagick ~arm64
+
+# for jping
+net-misc/ipcalc-ng * ~* **
+
+#for python cryptography
+dev-python/pyopenssl * ~*
+>=dev-python/cryptography-49.0.0::gentoo * ~*
+
+# for 86box
+>=app-emulation/86Box-6.0::gentoo * ~* **
+
+# for floppy
+>=app-misc/fdutils-5.6_p2::gentoo * ~* **
+
+# for openvpn
+sec-keys/openpgp-keys-openvpn * ~* **
+sec-keys/* * ~* **
+
+# for codex CLI
+dev-util/codex-cli-bin * ~* **
+
+# for fastfetch and cb-mkupd
+>=app-misc/fastfetch-2.73.1::gentoo * ~*
+>=sys-apps/plocate-1.1.25::gentoo * ~*
+>=net-analyzer/fping-5.4 * ~*
+>=dev-libs/yyjson-0.13.0 * ~*
