@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright 2025-2026 Joseph Brendler
+# Copyright 2025-2027 Joseph Brendler
 # SPDX-License-Identifier: GPL-3.0-or-later
 # expects $TARGET to be set in the environment
 # Filter out host cross-compiler specific flags that leak from host Perl

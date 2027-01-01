@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright 2025-2026 Joseph Brendler
+# Copyright 2025-2027 Joseph Brendler
 # SPDX-License-Identifier: GPL-3.0-or-later
 # updated 9/13/2025 - switched from copying *.crt to * (to get e.g. .pem files as well)
 [[ ! -e /usr/local/share/ca-certificates ]] && mkdir -p /usr/local/share/ca-certificates/

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright 2025-2026 Joseph Brendler
+# Copyright 2025-2027 Joseph Brendler
 # SPDX-License-Identifier: GPL-3.0-or-later
 # crossbuild-common-functions    (c) joe.brendler  2025-2072
 #
@@ -35,6 +35,19 @@
 #    local.cmdline_compound_arguments
 #    local.usage
 #  to be installed at /etc/${BPN}/ by dev-sbc/crossbuild-tools ebuild)
+
+# A consumer image has package.env entries that stop emerge from compiling large packages
+# (see joetoo-per-package-env, USE=consumer). These tools build the binary packages that such
+# machines install, so lift that rule for every emerge run by a script that sources this file
+export JOETOO_BINPKG_ONLY=no
+
+# CB_POLICY_USE selects the build policy for an image: "consumer" or "-consumer" (builder)
+# e.g.  CB_POLICY_USE="-consumer" cb-mkenv -b rk3588s-orangepi-5b
+# cb-mkenv uses "consumer" if it is not set; cb-mkupd keeps the setting the image already has
+case "${CB_POLICY_USE:-}" in
+    ""|"consumer"|"-consumer" ) ;;
+    * ) die "invalid CB_POLICY_USE [${CB_POLICY_USE}]; use consumer or -consumer" ;;
+esac
 
 validate_target() {
     # TARGET = crossbuild target for image generation
@@ -531,15 +544,20 @@ TARGET-emerge-joetoo-platform-meta() {
     # use crossdev tools to emerge joetoo-platform-meta (platform-specific configs)
     # from the build-host, for the crossbuild target system
     # explicitly set options and features
+    # (do not add distcc here: make.conf sets it, and a feature set on the command line overrides
+    #  package.env, so distcc would be used for packages that cannot use it, e.g. gcc)
     # (use option -g/--getbinpkg vs feature b/c it triggers refresh of remote metadata where latter does not)
     # (use feature buildpkg vs option -b b/c it builds binaries for dependencies where latter does not)
     # (ignore collision for this package in this instance, since package.env may not exist yet)
     local options="--update --newuse --deep --verbose --keep-going --getbinpkg"
-    local features="${FEATURES} distcc sandbox parallel-fetch -pid-sandbox buildpkg binpkg-multi-instance"
+    local features="${FEATURES} sandbox parallel-fetch -pid-sandbox buildpkg binpkg-multi-instance"
     features="${features} -collision-detect -protect-owned"
     # explicitly set root and uses just for this package, which is foundational
     local root="/usr/${TARGET}"
-    local uses="sbc ${BOARD} headless -plasma -gnome -lxde -http3 -quic -curl_quic_openssl"
+    # the ebuild writes these USE flags, including the build policy, in the image's package.use
+    local policy_use="${CB_POLICY_USE:-consumer}"
+    message "build policy for this image: ${policy_use}"
+    local uses="sbc ${BOARD} headless ${policy_use} -plasma -gnome -lxde -http3 -quic -curl_quic_openssl"
     local package="joetoo-base/joetoo-platform-meta"
     [[ $INTERACTIVE ]] && options+=" --ask"
     ROOT="${root}" USE="${uses}" FEATURES="${features}" ${TARGET}-emerge ${package} ${options}
@@ -553,10 +571,12 @@ TARGET-emerge-joetoo-platform-meta() {
 TARGET-emerge-system() {
     # use crossdev tools to run emerge @system from the build-host, for the crossbuild target system
     # explicitly set options and features
+    # (do not add distcc here: make.conf sets it, and a feature set on the command line overrides
+    #  package.env, so distcc would be used for packages that cannot use it, e.g. gcc)
     # (use option -g/--getbinpkg vs feature b/c it triggers refresh of remote metadata where latter does not)
     # (use feature buildpkg vs option -b b/c it builds binaries for dependencies where latter does not)
     local options="--update --newuse --deep --verbose --keep-going --getbinpkg"
-    local features="${FEATURES} distcc sandbox parallel-fetch -collision-detect -pid-sandbox buildpkg binpkg-multi-instance"
+    local features="${FEATURES} sandbox parallel-fetch -collision-detect -pid-sandbox buildpkg binpkg-multi-instance"
     [[ $INTERACTIVE ]] && options+=" --ask"
     FEATURES="${features}" ${TARGET}-emerge @system ${options}
     echo
@@ -602,10 +622,12 @@ TARGET-emerge-perl-fix() {
 
 
     # explicitly set options and features
+    # (do not add distcc here: make.conf sets it, and a feature set on the command line overrides
+    #  package.env, so distcc would be used for packages that cannot use it, e.g. gcc)
     # (use option -g/--getbinpkg vs feature b/c it triggers refresh of remote metadata where latter does not)
     # (use feature buildpkg vs option -b b/c it builds binaries for dependencies where latter does not)
     local options="--update --newuse --deep --verbose --keep-going --getbinpkg"
-    local features="${FEATURES} distcc sandbox parallel-fetch -collision-detect -pid-sandbox buildpkg binpkg-multi-instance"
+    local features="${FEATURES} sandbox parallel-fetch -collision-detect -pid-sandbox buildpkg binpkg-multi-instance"
     [[ $INTERACTIVE ]] && options+=" --ask"
     FEATURES="${features}" ${TARGET}-emerge ${perl_fix_list} ${options}
 
@@ -630,10 +652,12 @@ TARGET-emerge-perl-fix() {
 TARGET-emerge-world() {
     # use crossdev tools to run emerge @world from the build-host, for the crossbuild target system
     # explicitly set options and features
+    # (do not add distcc here: make.conf sets it, and a feature set on the command line overrides
+    #  package.env, so distcc would be used for packages that cannot use it, e.g. gcc)
     # (use option -g/--getbinpkg vs feature b/c it triggers refresh of remote metadata where latter does not)
     # (use feature buildpkg vs option -b b/c it builds binaries for dependencies where latter does not)
     local options="--update --newuse --deep --verbose --keep-going --getbinpkg"
-    local features="${FEATURES} distcc sandbox parallel-fetch -collision-detect -pid-sandbox buildpkg binpkg-multi-instance"
+    local features="${FEATURES} sandbox parallel-fetch -collision-detect -pid-sandbox buildpkg binpkg-multi-instance"
     [[ $INTERACTIVE ]] && options+=" --ask"
     FEATURES="${features}" ${TARGET}-emerge @world ${options}
     echo

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright 2025-2026 Joseph Brendler
+# Copyright 2025-2027 Joseph Brendler
 # SPDX-License-Identifier: GPL-3.0-or-later
 # finalize-chroot-common-functions        (c)  joe brendler 2025-9976
 # functions consolidated from finalize-chroot-env -img and -upd
@@ -11,6 +11,11 @@
     # (3) sync-repo gentoo -- populate repo gentoo to assign profile using ${chroot_emerge}
     # (4) validate_CHOST -- validate running CHOST matches ${TARGET} using profile paths
     # (5) validate-eix-db-dir -- validate or create the eix db
+
+# The chroot is where a consumer's large packages are built, so lift the "never compile" rule
+# (see joetoo-per-package-env, USE=consumer) for every emerge run by a finalize-chroot- script.
+# It still applies to an emerge typed at the chroot prompt; there, use JOETOO_BINPKG_ONLY=no emerge ...
+export JOETOO_BINPKG_ONLY=no
 
 run-dispatch-conf() {
     separator ${PN} "${FUNCNAME[0]}"
