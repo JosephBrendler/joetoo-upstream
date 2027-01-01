@@ -15,6 +15,8 @@
 # plasma .....................: Configure joetoo for use with a plasma desktop
 # gnome ......................: (to do) Configure joetoo for use with a gnome desktop
 # lxde .......................: Configure joetoo for use with a lxde (light weight) desktop
+# lxqt .......................: Configure joetoo for use with a lxqt (light weight) desktop
+# consumer ...................: install joetoo-policy.conf for (binpkg) consumer vs builder
 # sbc ........................: Tailor for single board computer (SBC) system, require board model sele>
 # Note: with USE "sbc", you must also set USE for exactly one of the supported board model names
 #   bcm2708-rpi-b ..............: Tailor for Raspberry Pi B  (armv6/32)
@@ -63,6 +65,8 @@
 #    +grub
 # ( this template was automatically generated to configure <GRUB> for <BOARD> )
 #
+# ( this template was automatically generated to configure CONSUMER: <CONSUMER> )
+#
 # ( this template was automatically generated to configure default
 #   kernel-sources and boot-firmware for MAKER: <MAKER> )
 #    conf
@@ -73,7 +77,7 @@
 # see also package.use/80joetoo_common for the remainder of standard USE flag configuration
 # for joetoo systems
 #
->=joetoo-base/joetoo-platform-meta-0.0.1::joetoo sbc <BOARD> <GRUB> <HEADLESS> <PLASMA> <GNOME> <LXDE> <LXQT>
+>=joetoo-base/joetoo-platform-meta-0.0.1::joetoo sbc <BOARD> <GRUB> <CONSUMER> <HEADLESS> <PLASMA> <GNOME> <LXDE> <LXQT>
 
 # joetoolkit .................: Pull in joetoo's joetollkit package
 # headless ...................: Configure joetoo for use as a headless server
@@ -127,6 +131,10 @@
 #
 
 >=joetoo-base/joetoo-common-meta-0.0.1::joetoo -mkinitramfs -gentoo-kernel <GRUB> <HEADLESS> <PLASMA> <GNOME> <LXDE> <LXQT> tmux screen
+
+# The default for joetoo-per-package-conf is to install policies for a binpkg builder
+# (rule of thumb = if < 8GB RAM, set consumer)
+>=joetoo-base/joetoo-common-meta-0.0.1::joetoo <CONSUMER>
 
 dev-sbc/sbc-headless-meta <BOARD> joetoo -boot-fw -kernelimage
 dev-sbc/sbc-status-leds <BOARD>

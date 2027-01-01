@@ -13,6 +13,9 @@
 # headless ...................: Configure joetoo for use as a headless server
 # plasma .....................: Configure joetoo for use with a plasma desktop
 # gnome ......................: (to do) Configure joetoo for use with a gnome desktop
+# lxde .......................: Configure joetoo for use with a lxde (light weight) desktop
+# lxqt .......................: Configure joetoo for use with a lxqt (light weight) desktop
+# consumer ...................: install joetoo-policy.conf for (binpkg) consumer vs builder
 # sbc ........................: Tailor for single board computer (SBC) system, require board model sele>
 # Note: with USE "sbc", you must also set USE for exactly one of the supported board model names
 #   bcm2708-rpi-b ..............: Tailor for Raspberry Pi B  (armv6/32)
@@ -52,6 +55,7 @@
 #      -meson-gxl-s905x-libretech-cc-v2 -meson-sm1-s905d3-libretech-cc -meson-g12b-a311d-libretech-cc
 # ( this template was automatically generated for BOARD: <BOARD> )
 #
+
 # There is no default graphics configuration for >=joetoo-base/joetoo-platform-meta-0.0.1::joetoo
 # ( this template was automatically generated to configure: <HEADLESS> <PLASMA> <GNOME> )
 # ( You must specify exactly one of these )
@@ -60,6 +64,8 @@
 # For SBCs, it can be used with uefi enabled systems
 #    +grub
 # ( this template was automatically generated to configure <GRUB> for <BOARD> )
+#
+# ( this template was automatically generated to configure CONSUMER: <CONSUMER> )
 #
 # ( this template was automatically generated to configure default
 #   kernel-sources and boot-firmware for MAKER: <MAKER> )
@@ -71,7 +77,7 @@
 # see also package.use/80joetoo_common for the remainder of standard USE flag configuration
 # for joetoo systems
 #
->=joetoo-base/joetoo-platform-meta-0.0.1::joetoo grub headless -plasma -gnome -lxde
+>=joetoo-base/joetoo-platform-meta-0.0.1::joetoo grub -consumer headless -plasma -gnome -lxde
 
 # joetoolkit .................: Pull in joetoo's joetollkit package
 # headless ...................: Configure joetoo for use as a headless server
@@ -122,6 +128,10 @@
 #    +tmux -screen
 #
 >=joetoo-base/joetoo-common-meta-0.0.1::joetoo lamp mariadb -mysql -sbc gentoo-kernel grub -headless plasma -gnome -lxde tmux screen
+
+# The default for joetoo-per-package-conf is to install policies for a binpkg builder
+# (rule of thumb = if < 8GB RAM, set consumer)
+>=joetoo-base/joetoo-common-meta-0.0.1::joetoo -consumer
 
 sys-kernel/gentoo-sources symlink config
 
