@@ -688,9 +688,9 @@ restore_run_state_for_resume() {
         # safely ingest the file content into the global array
         # -t strips the trailing newlines from each line
         # note: line format differs for outcome files vs input controls (pkglis excepted) -- examples:
-        # file: /tmp/test-harness-pkglist-20261011-23:38:04
+        # file: /tmp/test-harness-pkglist-20271011-23:38:04
         # line: fastfetch
-        # file: /tmp/test-harness-retry-20261011-23:38:04
+        # file: /tmp/test-harness-retry-20271011-23:38:04
         # line: 1   fastfetch   00:00:00:12      <-- for these lines, take just awk's $2
         case "$_rsr_type" in
             pkglist|excepted) readarray -t _rsr_dst < "$_rsr_src" ;;

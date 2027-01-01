@@ -158,7 +158,7 @@ usage() # (POSIX) local usage module to extend cli in script_header_joetoo
     msg="  ${_data_color}-w${Boff}, ${_data_color}-v${Boff}, ${_data_color}-c <arg>${Boff}, and ${_data_color}-a <arg>${Boff}"
     msg+="${Con} are exclusive; \"last wins\"${Boff}"
     j_msg "-${notice}" -mp "$msg"
-    msg="  ${Yon}cleanup and archive filenames all resemble ${BAon}test-harness-status-20261009-18:55:57${Boff}"
+    msg="  ${Yon}cleanup and archive filenames all resemble ${BAon}test-harness-status-20271009-18:55:57${Boff}"
     j_msg "-${notice}" -mp "$msg"
     msg="  ${_data_color}-c${Boff} ${Con}must be followed by <arg> which can be${Boff}"
     j_msg "-${notice}" -mp "$msg"

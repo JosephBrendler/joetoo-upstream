@@ -82,7 +82,7 @@
 #   -h ..............: help (show this message)
 #  * Note --
 #   -w, -v, -c <arg>, and -a <arg> are exclusive; "last wins"
-#   cleanup and archive filenames all resemble test-harness-status-20261009-18:55:57
+#   cleanup and archive filenames all resemble test-harness-status-20271009-18:55:57
 #   -c must be followed by <arg> which can be
 #     a|all meaning delete everything matching '*test-harness*' template 
 #     i|interactive meaning clean interactively; confirm each deletion
