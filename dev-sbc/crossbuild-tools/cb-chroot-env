@@ -182,15 +182,28 @@ dirlist+=" chroot_sources_mountpoint lib/modules"
 validate-chroot-mountpoint-dirlist || die "failed validate-chroot-mountpoint-dirlist for ${PN}"
 
 mount-everything-env || die "failed to mount-everything-env"
- 
-#chroot . /bin/bash --login
+
 # 20251218 - changed from procedure of Gentoo "crossbuild environment" to "Embedded" wiki
-arch-chroot . || die "failed to arch-chroot ."
- 
+# 20261231 - changed from naked arch-chroot . to format below
+
+# fresh environment for the chroot (as in jb-chroot-sys); do not inherit the host's environment
+chroot_cmd=( env -i )                #start with an empty environment
+chroot_cmd+=( USER=root HOME=/root LOGNAME=root SHELL=/bin/bash )   # basic environment
+chroot_cmd+=( TERM="$TERM" )         #ensure the terminal will function
+chroot_cmd+=( PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ) # minimal complete path; incl /usr/sbin
+# remount /proc inside arch-chroot's pid namespace, so qemu-arm can translate /proc/self/maps
+chroot_cmd+=( arch-chroot . /bin/bash -c 'mount -t proc proc /proc ; /bin/bash --login ; umount -l /proc' )
+chroot_rc=0
+set -m                               # job control, so arch-chroot hands the terminal back
+"${chroot_cmd[@]}" || chroot_rc=$?   # execute the actual chroot
+set +m
+j_msg "-${notice}" -p -n "arch-chroot result:"
+handle_result --diagnose "$chroot_rc" "" "status [$chroot_rc]" "$notice"
+
 echo
 cd $old_dir
 message "now working in previous directory: [${Mon}$(pwd)${Boff}]"
 
 umount-everything-env || die "failed to umount-everything-env and clean exit; note red flags above"
 
-exit 0
+exit "$chroot_rc"

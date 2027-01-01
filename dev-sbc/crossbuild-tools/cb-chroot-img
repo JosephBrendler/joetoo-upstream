@@ -74,17 +74,30 @@ mount-chroot-prep || die "failed mount-chroot-prep for ${PN}"
 [[ -z $(find var/db/repos/joetoo/ -mindepth 1) ]] && E_message "Note: var/db/repos/joetoo/ is empty; first login will attempt to sync it ..."
 [[ -z $(find usr/src/linux/ -mindepth 1) ]] && E_message "/usr/src/linux/ is empty; consider installing a kernel sources package ..."
 [[ -z $(find lib/modules/ -mindepth 1) ]] && E_message "/lib/modules/ s empty; consider installing a boot-firmware package ..."
- 
-#chroot . /bin/bash --login
+
 # 20251218 - changed from procedure of Gentoo "crossbuild environment" to "Embedded" wiki
-arch-chroot .
- 
+# 20261231 - changed from naked arch-chroot . to format below
+
+# fresh environment for the chroot (as in jb-chroot-sys); do not inherit the host's environment
+chroot_cmd=( env -i )                #start with an empty environment
+chroot_cmd+=( USER=root HOME=/root LOGNAME=root SHELL=/bin/bash )   # basic environment
+chroot_cmd+=( TERM="$TERM" )         #ensure the terminal will function
+chroot_cmd+=( PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin ) # minimal complete path; incl /usr/sbin
+# remount /proc inside arch-chroot's pid namespace, so qemu-arm can translate /proc/self/maps
+chroot_cmd+=( arch-chroot . /bin/bash -c 'mount -t proc proc /proc ; /bin/bash --login ; umount -l /proc' )
+chroot_rc=0
+set -m                               # job control, so arch-chroot hands the terminal back
+"${chroot_cmd[@]}" || chroot_rc=$?   # execute the actual chroot
+set +m
+j_msg "-${notice}" -p -n "arch-chroot result:"
+handle_result --diagnose "$chroot_rc" "" "status [$chroot_rc]" "$notice"
+
 FLAGGED=$FALSE
 umount-chroot-prep
 
-[[ "$FLAGGED" == "$TRUE" ]] && ( E_message "failed clean exit; note red flags above" && exit 1 )
+[[ "$FLAGGED" == "$TRUE" ]] && { E_message "failed clean exit; note red flags above" ; exit 1 ; }
 
 echo
 cd $old_dir
 message "now working in previous directory: [${Mon}$(pwd)${Boff}]"
-exit 0
+exit "$chroot_rc"
