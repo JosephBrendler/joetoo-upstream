@@ -134,7 +134,7 @@
 
 # The default for joetoo-per-package-conf is to install policies for a binpkg builder
 # (rule of thumb = if < 8GB RAM, set consumer)
->=joetoo-base/joetoo-common-meta-0.0.1::joetoo <CONSUMER>
+>=joetoo-base/joetoo-per-package-env-1.0.2::joetoo <CONSUMER>
 
 dev-sbc/sbc-headless-meta <BOARD> joetoo -boot-fw -kernelimage
 dev-sbc/sbc-status-leds <BOARD>
