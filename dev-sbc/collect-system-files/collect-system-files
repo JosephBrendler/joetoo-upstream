@@ -10,7 +10,8 @@ header="${JOETOO_HEADER_DIR%/}/script_header_joetoo"
 echo "header: $header"
 
 # source script_header
-# shellcheck source="/usr/sbin/script_header_joetoo"
+### shellcheck source="/usr/sbin/script_header_joetoo"
+# shellcheck source=./script_header_joetoo.shellcheck_filtered_stub
 if [ -f "$header" ]; then
   # source it if it isn't already sourced
   # (redundant since it should also make this same check at its top section)
@@ -25,6 +26,7 @@ else
   printf '%s' "failed to source header; cannot continue"
   exit 1
 fi
+
 # verify sourced script_header
 printf '%s' "Checking for header commands to confirm sourcing"
 if command -v toc >/dev/null 2>&1 && command -v run_sequence >/dev/null 2>&1 ; then
@@ -104,6 +106,7 @@ start_ssh_agent  ${local_user} $SSH_KEY${US}start ssh agent
 maybe_create_collection_directory${US}maybe create collection_directory
 copy_dirs${US}copy directories
 copy_files${US}copy files
+record_boot_setup${US}record boot setup (reference only)
 show_tree${US}report results as filesystem tree
 load_key ${local_user}${US}load ssh key
 transfer_results${US}transfer results
@@ -213,6 +216,107 @@ copy_files() {
     unset -v _z _dst _result
   done
   [ "$FLAGGED" ] && return 1
+  return 0
+}
+
+record_boot_setup() {
+  # opt-in: runs only if the selected config sets collect_boot_record="yes"
+  # Record how this system boots, so the image build can show it, compare with it and warn.
+  # This is for reference only. It is deliberately not collected as /boot/... or /etc/fstab, because
+  # cb-populate-img would copy those over the image's own files, and the root= and UUID values in
+  # them belong to this system's disk, not to the new one.
+  # flag, but don't die over error
+  if [ "${collect_boot_record}" != "yes" ] ; then
+    j_msg -${notice} -p "boot record not requested by this config; skipping"
+    return 0
+  fi
+  local _rb_FLAGGED=$FALSE _rb_MOUNTED=$FALSE
+  local _rb_rel="etc/crossbuild-tools/boot_record"
+  local _rb_dst="${sync_root_src:?}/${collection_directory:?}/${_rb_rel}"
+  local _rb_status=0 _rb_result=0 _rb_file="" _rb_pkg="" _rb_flag="" _rb_use="" _rb_built=""
+
+  maybe_mkdir "${_rb_rel}/boot"
+
+  # joetoo fstab entries for /boot are noauto, so mount it (read-only) if necessary
+  checkboot ; _rb_status=$?
+  if [ $(( _rb_status & 1 )) -ne 0 ] ; then   # bit 0: /boot is in fstab but is not mounted
+    j_msg -${notice} -p -n "mounting /boot read-only"
+    mount -o ro /boot ; _rb_result=$?
+    handle_result $_rb_result "mounted" "failed to mount /boot" ${notice}
+    if [ $_rb_result -ne 0 ] ; then
+      j_msg -${err} -p "cannot record the boot setup without /boot"
+      return 1
+    fi
+    _rb_MOUNTED=$TRUE
+  fi
+
+  # the files that select the kernel, device tree and root filesystem (whichever this system has)
+  for _rb_file in config.txt cmdline.txt joetooEnv.txt armbianEnv.txt boot.cmd \
+                  extlinux/extlinux.conf grub/grub.cfg ; do
+    if [ -f "/boot/${_rb_file}" ] ; then
+      j_msg -${notice} -p -n "recording /boot/${_rb_file}"
+      cp -- "/boot/${_rb_file}" "${_rb_dst}/boot/${_rb_file##*/}" ; _rb_result=$?
+      right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+    elif [ -f "${_rb_dst}/boot/${_rb_file##*/}" ] ; then
+      # this system no longer has it, so drop the copy from an earlier record
+      j_msg -${notice} -p -n "dropping old copy of ${_rb_file##*/} from the record"
+      rm -- "${_rb_dst:?}/boot/${_rb_file##*/}" ; _rb_result=$?
+      right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+    fi
+  done
+  j_msg -${notice} -p -n "recording /etc/fstab"
+  cp -- /etc/fstab "${_rb_dst}/fstab" ; _rb_result=$?
+  right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+
+  # every file and link in /boot: size, date, name, and target if it is a link
+  # (a link such as Image -> vmlinuz-... is how some boards select a kernel)
+  j_msg -${notice} -p -n "recording the files and links in /boot"
+  find /boot -maxdepth 2 \( -type f -o -type l \) -printf '%s\t%TF\t%p\t%l\n' > "${_rb_dst}/boot_files"
+  _rb_result=$?
+  right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+
+  if [ $_rb_MOUNTED ] ; then
+    j_msg -${notice} -p -n "unmounting /boot"
+    umount /boot ; _rb_result=$?
+    right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+  fi
+
+  # the running system
+  j_msg -${notice} -p -n "recording the running kernel and board model"
+  {
+    printf 'recorded=%s\n' "$(date +%F)"
+    printf 'hostname=%s\n' "$(hostname)"
+    [ -r /proc/device-tree/model ] && printf 'model=%s\n' "$(tr -d '\0' < /proc/device-tree/model)"
+    printf 'machine=%s\n' "$(uname -m)"
+    printf 'running_kernel=%s\n' "$(uname -r)"
+    printf 'kernel_cmdline=%s\n' "$(cat /proc/cmdline)"
+    for _rb_file in /lib/modules/*/ ; do
+      [ -d "${_rb_file}" ] && printf 'modules=%s\n' "$(basename "${_rb_file}")"
+    done
+    true
+  } > "${_rb_dst}/system" ; _rb_result=$?
+  right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+
+  # installed firmware, kernel and board packages: name-version, repository, build date, USE flags set
+  # (read from Portage's own records, so this needs no other tool)
+  j_msg -${notice} -p -n "recording the boot firmware and kernel packages"
+  for _rb_pkg in /var/db/pkg/sys-boot/* /var/db/pkg/sys-kernel/* \
+                 /var/db/pkg/dev-sbc/sbc-headless-meta-* /var/db/pkg/joetoo-base/joetoo-platform-meta-* ; do
+    [ -f "${_rb_pkg}/USE" ] || continue
+    _rb_use=""
+    for _rb_flag in $(cat "${_rb_pkg}/IUSE" 2>/dev/null) ; do
+      _rb_flag="${_rb_flag#[+-]}"
+      case " $(tr '\n' ' ' < "${_rb_pkg}/USE") " in
+        *" ${_rb_flag} "* ) _rb_use="${_rb_use:+${_rb_use} }${_rb_flag}" ;;
+      esac
+    done
+    _rb_built="$(date -d "@$(cat "${_rb_pkg}/BUILD_TIME" 2>/dev/null)" +%F 2>/dev/null)"
+    printf '%s\t%s\t%s\t%s\n' "${_rb_pkg#/var/db/pkg/}" \
+      "$(cat "${_rb_pkg}/repository" 2>/dev/null)" "${_rb_built:-unknown}" "${_rb_use}"
+  done > "${_rb_dst}/packages" ; _rb_result=$?
+  right_status $_rb_result ${notice} || _rb_FLAGGED=$TRUE
+
+  [ "$_rb_FLAGGED" ] && return 1
   return 0
 }
 
