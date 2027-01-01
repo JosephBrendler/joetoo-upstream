@@ -10,28 +10,15 @@ EMERGE_DEFAULT_OPTS="${EMERGE_DEFAULT_OPTS} --binpkg-changed-deps=y"
 EMERGE_DEFAULT_OPTS="${EMERGE_DEFAULT_OPTS} --verbose-conflicts"
 # Prevent a stray <ENTER> from auto-accepting for --ask, blindly
 EMERGE_DEFAULT_OPTS="${EMERGE_DEFAULT_OPTS} --ask-enter-invalid"
-# Behavior with respect to changed build-time dependencies is controlled by the --with-bdeps option
-EMERGE_DEFAULT_OPTS="${EMERGE_DEFAULT_OPTS} --with-bdeps=y"
 # Turn on/off the extra emerge output to list which packages are causing rebuilds (default: y)
 EMERGE_DEFAULT_OPTS="${EMERGE_DEFAULT_OPTS} --verbose-slot-rebuilds=y"
-# Accumulate list of packages to always compile, never install from binpkg
-# gentoo-kernel: must be built locally from each machine's own configuration
-# joetoo-kwin: native components must be rebuilt against the local KWin SDK
-use_pkg_exclude_list="
-    sys-kernel/gentoo-kernel
-    dev-util/joetoo-kwin
-"
-# Accumulate list of packages for which to never build a binpkg
-build_pkg_exclude_list="
-    sys-kernel/gentoo-kernel
-    dev-util/joetoo-kwin
-"
-# Assemble EMERGE_DEFAULT_OPTS from the above
-EMERGE_DEFAULT_OPTS="
-    ${EMERGE_DEFAULT_OPTS}
-    --usepkg-exclude=\"${use_pkg_exclude_list}\"
-    --buildpkg-exclude=\"${build_pkg_exclude_list}\"
-"
+
+# source this file to append the _OPTS that differ between a binpkg builder and a consumer
+# (--with-bdeps and the --usepkg-exclude= and --buildpkg-exclude= lists)
+# joetoo-platform-meta installs this file with make.conf;
+# USE=consumer selects which version is installed; portage stops if it is missing
+# ROOT is set above, so the crossbuild make.conf reads the file in the target's root
+source "${ROOT}etc/portage/joetoo-policy.conf"
 
 # MAKEOPTS - set -j# and -l#
 #  -j (--jobs) is the number of simultaneous jobs (basic recommendation is (2 * #cpus) + 1)
