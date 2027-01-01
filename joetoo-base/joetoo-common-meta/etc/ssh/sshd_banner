@@ -1,4 +1,4 @@
-# Copyright 2015-2026 Joseph Brendler
+# Copyright 2015-2027 Joseph Brendler
 # Derived from configuration distributed by Gentoo
 #
 

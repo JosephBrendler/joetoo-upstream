@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copyright 2025-2026 Joseph Brendler
+# Copyright 2025-2027 Joseph Brendler
 # Copyright (c) 2006-2007 Gentoo Foundation
 # Distributed under the terms of the GNU General Public License v2
 # Derived from work contributed by Roy Marples (uberlord@gentoo.org)
