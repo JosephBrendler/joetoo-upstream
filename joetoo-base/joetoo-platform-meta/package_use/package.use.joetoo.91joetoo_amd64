@@ -63,16 +63,17 @@
 # The grub bootloader is included by default for general joetoo systems
 # For SBCs, it can be used with uefi enabled systems
 #    +grub
-# ( this template was automatically generated to configure <GRUB> for <BOARD> )
-#
 # ( this template was automatically generated to configure CONSUMER: <CONSUMER> )
+#
+# ( this template was automatically generated to configure <GRUB> for <BOARD> )
 #
 # ( this template was automatically generated to configure default
 #   kernel-sources and boot-firmware for MAKER: <MAKER> )
 #    conf
+# GRUB = one of "grub|-grub"
+# CONSUMER = one of "consumer|-consumer"
 # BOARD = one of $(joetoo-sbc-list)
 # MAKER = one of "raspi|rockchip|nxp|amlogic"
-# GRUB = one of "grub|-grub"
 #
 # see also package.use/80joetoo_common for the remainder of standard USE flag configuration
 # for joetoo systems
@@ -131,7 +132,7 @@
 
 # The default for joetoo-per-package-conf is to install policies for a binpkg builder
 # (rule of thumb = if < 8GB RAM, set consumer)
->=joetoo-base/joetoo-common-meta-0.0.1::joetoo -consumer
+>=joetoo-base/joetoo-per-package-env-1.0.2::joetoo -consumer
 
 sys-kernel/gentoo-sources symlink config
 
