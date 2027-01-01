@@ -1,4 +1,4 @@
-# Copyright 2025-2026 Joseph Brendler
+# Copyright 2025-2027 Joseph Brendler
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 
@@ -23,5 +23,11 @@ General Idea:
       into a system's operational file system,
   (b) the dev-sbc/crossbuild-tools ebuild installs *ALL* board-specific files into that
       packages resources structure in /etc/crossbuild-tools
+
+(4) USE=consumer selects the build policy for the machine --
+  (a) policy/joetoo-policy.conf.builder is installed without it, and
+      policy/joetoo-policy.conf.consumer with it, as /etc/portage/joetoo-policy.conf
+  (b) make.conf reads that file, so the two must always be installed together
+  (c) joetoo-base/joetoo-per-package-env must have the same USE flag setting
 
 To update make.conf files, see tools/README
