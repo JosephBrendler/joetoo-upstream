@@ -49,6 +49,9 @@ dev-lang/php acl apache2 argon2 bcmath bzip2 cgi cli crypt ctype curl enchant ex
 dev-libs/boost threads python tools
 >=dev-libs/libpcre2-10.39-r1 jit pcre32
 >=dev-libs/libxml2-2.9.9-r3 python
+# libxml2[python] is built with doxygen, doxygen with cmake, and cmake needs libarchive, which needs
+#   libxml2 again unless it uses expat. Without this line, portage can stop with a dependency loop.
+app-arch/libarchive expat
 >=media-gfx/imagemagick-7.0.10.46 bzip2 cxx perl png tiff truetype xml zlib -openmp -svg
 media-libs/freetype harfbuzz
 >=media-libs/tiff-4.6.0-r1 jpeg
